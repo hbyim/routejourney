@@ -1,26 +1,28 @@
-# 커스텀 도메인 연결 점검: DNS, GitHub Pages 설정, HTTPS 접속. Actions 탭에서 수동 실행.
+# 임시 점검: 메일(DNS, Resend, Supabase SMTP 설정과 로그)
 name: Check domain
 on: workflow_dispatch
-permissions:
-  pages: read
-  contents: read
 jobs:
   check:
     runs-on: ubuntu-latest
+    env:
+      SB_TOKEN: ${{ secrets.SUPABASE_ACCESS_TOKEN }}
+      RESEND_KEY: ${{ secrets.RESEND_API_KEY }}
     steps:
       - uses: actions/checkout@v4
       - shell: bash
-        env: { GH_TOKEN: '${{ github.token }}' }
         run: |
           exec > >(tee /tmp/out) 2>&1
-          D=$(head -1 CNAME)
-          echo "== domain $D"
-          for n in "$D" "www.$D"; do for t in A AAAA CNAME; do echo "$n $t: $(dig +short $n $t @1.1.1.1 | tr '\n' ' ')"; done; done
-          echo "== pages api"
-          gh api repos/${{ github.repository }}/pages --jq '{cname, status, https_enforced, html_url, source, https_certificate}' || true
-          for u in "http://$D/" "https://$D/" "https://www.$D/" "https://hbyim.github.io/routejourney/"; do
-            echo "== $u"; curl -sS -o /dev/null -m 20 -w 'code %{http_code} -> %{redirect_url}\n' "$u" || true
-          done
-          echo "== https cert"
-          echo | openssl s_client -servername "$D" -connect "$D:443" 2>/dev/null | openssl x509 -noout -subject -issuer -dates || echo "no cert"
+          D=mytripatoz.com
+          echo "== DNS"
+          for q in "$D MX" "$D TXT" "_dmarc.$D TXT" "resend._domainkey.$D TXT" "send.$D MX" "send.$D TXT" "$D NS"; do echo "$q: $(dig +short $q @1.1.1.1 | tr '\n' ' ' | head -c 400)"; done
+          echo "== resend domains"
+          curl -s https://api.resend.com/domains -H "Authorization: Bearer $RESEND_KEY" | head -c 600; echo
+          echo "== resend recent emails"
+          curl -s "https://api.resend.com/emails?limit=10" -H "Authorization: Bearer $RESEND_KEY" | jq -c '[.data[]? | {created_at, to, subject, last_event}]' 2>/dev/null | head -c 1500; echo
+          REF=$(grep -oP "supabaseUrl:\s*'https://\K[a-z0-9]+" js/config.js); SB_TOKEN=$(printf %s "$SB_TOKEN" | tr -d '[:space:]')
+          echo "== supabase auth config"
+          curl -s "https://api.supabase.com/v1/projects/$REF/config/auth" -H "Authorization: Bearer $SB_TOKEN" | jq -c '{site_url, smtp_host, smtp_port, smtp_user, smtp_admin_email, smtp_sender_name, mailer_autoconfirm, rate_limit_email_sent, smtp_pass_set: (.smtp_pass != null)}'
+          echo "== supabase auth logs (mail)"
+          SQL="select timestamp, event_message from auth_logs where regexp_contains(event_message, '(?i)(mail|smtp|send|error)') order by timestamp desc limit 15"
+          curl -s -G "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs.all" --data-urlencode "sql=$SQL" --data-urlencode "iso_timestamp_start=$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%SZ)" -H "Authorization: Bearer $SB_TOKEN" | jq -r '.result[]? | "\(.timestamp) \(.event_message[0:300])"' 2>/dev/null | head -30
           sleep 1; echo "::notice::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' /tmp/out)"
