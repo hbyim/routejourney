@@ -13,7 +13,7 @@ window.RL_CONFIG = {
 
   // 지도: MapTiler(유료) API 키. 넣으면 지도 타일과 장소 검색을 MapTiler로 씁니다.
   // MapTiler 콘솔에서 허용 출처를 https://mytripatoz.com, https://localhost(안드로이드), capacitor://localhost(iOS)로 제한하세요.
-  maptilerKey: '',
+  maptilerKey: 'ktW8dllXVWoINXj9EmOI',
   // 키가 없을 때 쓰는 지도 타일. OpenStreetMap 기본 타일은 상용 트래픽에 쓸 수 없습니다.
   tileUrl: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   tileAttribution: '&copy; OpenStreetMap',
