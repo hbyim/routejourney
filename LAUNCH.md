@@ -8,9 +8,9 @@
 - [ ] Supabase Email 설정: Confirm email 끄기, 최소 비밀번호 길이 10, Letters and digits
 - [ ] 비밀번호 재설정 메일 발송용 SMTP 연결 (Resend, AWS SES 등)
 - [ ] (권장) 가입 봇 차단용 CAPTCHA (Supabase Auth의 Cloudflare Turnstile 연동)
-- [ ] 상용 지도 타일 키 발급 후 `config.js`의 `tileUrl` 교체 (MapTiler, Stadia Maps 등). OpenStreetMap 기본 타일은 상용 트래픽에 쓸 수 없습니다.
+- [ ] MapTiler 키 발급 후 `config.js`의 `maptilerKey`에 넣기 (허용 출처: https://mytripatoz.com, https://localhost, capacitor://localhost). 지도와 장소 검색이 함께 MapTiler로 바뀝니다.
 - [ ] 사업자등록, `config.js`의 `operator` 정보(상호, 대표자, 사업자번호, 주소, 문의 메일, 개인정보 보호책임자) 입력
-- [ ] 위치기반서비스사업 신고 (방송통신위원회, "현재 위치" 기능 때문에 필요). `현재 위치` 버튼은 `js/config.js`의 `operator.locationBusinessNumber`에 신고번호를 넣으면 자동으로 나타나고, 그 전에는 숨겨져 있습니다(`currentLocation`으로 강제로 켜거나 끌 수 있음).
+- [ ] 위치기반서비스사업 신고 (방송통신위원회, "현재 위치" 기능 때문에 필요). `현재 위치` 버튼은 `js/config.js`의 `operator.locationBusinessNumber`에 신고번호를 넣으면 안드로이드·iOS 앱에서 자동으로 나타나고(웹에는 없음), 그 전에는 숨겨져 있습니다(`currentLocation`으로 강제로 켜거나 끌 수 있음).
 - [ ] `js/legal.js` 약관·방침 초안 법률 검토 후 `legalEffectiveDate` 확정
 - [ ] 도메인 구입 후 GitHub Pages 커스텀 도메인 연결 (Settings > Pages), Supabase Redirect URL과 `index.html`의 og:url·og:image 주소를 새 도메인으로 교체, `404.html`의 경로 수정
 

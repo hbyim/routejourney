@@ -4,6 +4,8 @@
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const v = (x, fallback) => esc(x || fallback || '(미정)');
 
+  function mt() { const c = window.RL_CONFIG || {}; return !!String(c.maptilerKey || '').trim() || String(c.tileUrl || '').includes('maptiler'); }
+  function hist(kind) { return esc(((window.RL_CONFIG || {}).legalHistory || {})[kind] || '없음'); }
   function op() { return (window.RL_CONFIG || {}).operator || {}; }
   function eff(kind) { const c = window.RL_CONFIG || {}; return esc(((c.legalDates || {})[kind]) || c.legalEffectiveDate || ''); }
 
@@ -60,7 +62,7 @@
 <tr><th>처리 목적</th><td>회원 관리, 여행 기록·가이드 서비스 제공, 고객 문의 처리, (동의 시) 소식 알림</td></tr>
 <tr><th>보유 기간</th><td>탈퇴할 때까지. 법령에 따른 보관은 제2조 3항</td></tr>
 <tr><th>제3자 제공</th><td>없음</td></tr>
-<tr><th>처리 위탁·국외 이전</th><td>있음(Supabase, Resend 등). 제5조·제6조</td></tr>
+<tr><th>처리 위탁·국외 이전</th><td>있음(Supabase, Resend${mt() ? ', MapTiler' : ''} 등). 제5조·제6조</td></tr>
 <tr><th>고충 처리</th><td>${mail}</td></tr>
 </tbody></table>
 <p class="muted">세부 사항은 아래 본문을 확인해주세요.</p>
@@ -78,7 +80,7 @@
 <tr><td>프로필(필수·선택)</td><td>(필수) 이름(닉네임) / (선택) 소개, 프로필 색상</td><td>서비스 안에서 작성자 표시</td><td>탈퇴 시까지</td></tr>
 <tr><td>게시물</td><td>사진, 글, 별점, 비용, 장소 이름·좌표, 방문 일시, 가이드 일정, 덧글</td><td>포스팅·가이드 작성과 공개 범위에 따른 공유</td><td>삭제 또는 탈퇴 시까지</td></tr>
 <tr><td>서비스 이용 기록</td><td>좋아요, 저장, 팔로우, 차단, 가이드 따라가기 진행 상황, 신고 내용</td><td>맞춤 화면 제공, 게시물 관리, 이용자 보호</td><td>탈퇴 시까지</td></tr>
-<tr><td>위치기반서비스(선택)</td><td>위치기반서비스 동의 일시, "현재 위치" 사용 시 기기 좌표</td><td>포스팅 장소 입력</td><td>좌표는 저장하지 않음(입력 칸에만 사용). 동의 일시는 철회 또는 탈퇴 시까지</td></tr>
+<tr><td>위치기반서비스(선택, 앱에서만)</td><td>위치기반서비스 동의 일시, "현재 위치" 사용 시 기기 좌표</td><td>포스팅 장소 입력</td><td>좌표는 저장하지 않음(입력 칸에만 사용). 동의 일시는 철회 또는 탈퇴 시까지</td></tr>
 <tr><td>소식 알림(선택)</td><td>소식 알림 수신 동의 여부와 일시</td><td>이벤트·새 기능 소식 전달</td><td>동의 철회 또는 탈퇴 시까지</td></tr>
 <tr><td>고객 문의</td><td>이메일 주소, 문의 내용</td><td>문의·신고·계정 삭제 요청 처리</td><td>처리 완료 후 1년</td></tr>
 </tbody></table></li>
@@ -113,6 +115,7 @@
 <tr><td>Cloudflare, Inc.</td><td>고객 문의 메일 전달</td></tr>
 <tr><td>Google LLC</td><td>고객 문의 메일 수신·보관(Gmail)</td></tr>
 <tr><td>GitHub, Inc.</td><td>웹 페이지 호스팅(접속 기록 처리)</td></tr>
+${mt() ? '<tr><td>MapTiler AG</td><td>지도 표시, 장소 검색</td></tr>' : ''}
 </tbody></table></li>
 <li>회사는 위탁 계약을 맺을 때 「개인정보 보호법」 제26조에 따라 위탁 업무 목적 외 처리 금지, 안전성 확보 조치, 재위탁 제한, 관리·감독, 손해배상 책임 등을 계약서나 약관으로 정하고, 수탁자가 개인정보를 안전하게 처리하는지 감독합니다.</li>
 <li>위탁 업무나 수탁자가 바뀌면 지체 없이 이 처리방침으로 알립니다.</li>
@@ -126,6 +129,7 @@
 <tr><td>Cloudflare, Inc.(cloudflare.com/privacypolicy)</td><td>미국 등 Cloudflare 네트워크 국가</td><td>보낸 사람 주소, 문의 내용</td><td>문의 메일을 보낼 때 네트워크로 전송</td><td>문의 메일 전달. 저장하지 않음</td></tr>
 <tr><td>Google LLC(policies.google.com/privacy)</td><td>미국</td><td>보낸 사람 주소, 문의 내용</td><td>문의 메일 수신 시 네트워크로 전송</td><td>문의 처리. 처리 완료 후 1년</td></tr>
 <tr><td>GitHub, Inc.(docs.github.com/site-policy)</td><td>미국</td><td>접속 IP, 브라우저 정보</td><td>웹 페이지 접속 시 네트워크로 전송</td><td>웹 페이지 제공·보안. 수탁자 정책에 따름</td></tr>
+${mt() ? '<tr><td>MapTiler AG(maptiler.com/privacy-policy)</td><td>스위스</td><td>접속 IP, 보고 있는 지도 범위, 장소 검색어, 약 1km 단위로 반올림한 지도 중심 좌표</td><td>지도를 보거나 장소를 검색할 때 네트워크로 전송</td><td>지도·장소 검색 제공. 수탁자 정책에 따름</td></tr>' : ''}
 </tbody></table>
 <p>국외 이전을 원하지 않으면 회원 탈퇴로 이전을 멈출 수 있습니다. 다만 서비스의 데이터가 국외 서버에 저장되므로, 이전을 거부하면 서비스를 이용할 수 없습니다.</p>
 
@@ -155,7 +159,7 @@
 <li>사파리(Safari, iPhone): 설정 &gt; Safari &gt; 방문 기록 및 웹 사이트 데이터 지우기</li>
 <li>삼성 인터넷: 설정 &gt; 개인정보 보호 &gt; 인터넷 사용 기록 삭제</li>
 </ul></li>
-<li>지도와 장소 검색을 표시하기 위해 이용자의 기기가 지도 제공자(${esc((window.RL_CONFIG || {}).tileUrl || '').includes('maptiler') ? 'MapTiler' : 'OpenStreetMap 재단'})의 서버에 직접 접속합니다. 이때 접속 IP, 보고 있는 지도 범위, 장소 검색어가 해당 제공자에게 전달됩니다.</li>
+<li>지도와 장소 검색을 표시하기 위해 이용자의 기기가 지도 제공자(${mt() ? 'MapTiler AG' : 'OpenStreetMap 재단'})의 서버에 직접 접속합니다. 이때 접속 IP, 보고 있는 지도 범위, 장소 검색어와 약 1km 단위로 반올림한 지도 중심 좌표가 해당 제공자에게 전달됩니다.</li>
 </ol>
 
 <h2>제10조 (개인정보 보호책임자 및 개인정보 열람청구)</h2>
@@ -181,7 +185,7 @@
 <ol>
 <li>이 개인정보처리방침은 ${eff('privacy')}부터 적용됩니다.</li>
 <li>내용이 바뀌면 시행 7일 전(이용자 권리에 중요한 변경은 30일 전)부터 서비스 화면으로 알립니다.</li>
-<li>변경 이력: ${esc(((window.RL_CONFIG || {}).legalHistory || {}).privacy || '없음')}</li>
+<li>변경 이력: ${hist('privacy')}</li>
 </ol>`;
       }
     },
@@ -240,7 +244,7 @@
 <ol>
 <li>회사가 제공하는 서비스는 다음과 같습니다.
 <table class="legal-table"><thead><tr><th>서비스</th><th>내용</th><th>요금</th></tr></thead><tbody>
-<tr><td>포스팅 장소 입력(현재 위치)</td><td>이용자가 포스팅을 쓸 때 "현재 위치" 버튼을 누르면, 기기의 현재 위치로 지도 핀과 장소 좌표를 채워줍니다.</td><td>무료</td></tr>
+<tr><td>포스팅 장소 입력(현재 위치)</td><td>이용자가 포스팅을 쓸 때 "현재 위치" 버튼을 누르면, 기기의 현재 위치로 지도 핀과 장소 좌표를 채워줍니다. 안드로이드·iOS 앱에서만 제공하며, 웹에서는 제공하지 않습니다.</td><td>무료</td></tr>
 </tbody></table></li>
 <li>서비스를 쓰는 데 드는 데이터 통신 요금은 이용자가 가입한 통신사 요금제에 따릅니다.</li>
 <li>회사는 이용자의 실시간 위치를 계속 추적하거나, 다른 이용자에게 이용자의 현재 위치를 보여주지 않습니다.</li>
@@ -250,7 +254,7 @@
 <ol>
 <li>이용자가 가입 화면이나 "현재 위치" 버튼을 처음 누를 때 이 약관에 동의하면 이용계약이 성립합니다.</li>
 <li>위치기반서비스 동의는 선택 사항입니다. 동의하지 않아도 지도에서 직접 장소를 골라 포스팅하는 등 다른 기능은 모두 이용할 수 있습니다.</li>
-<li>기기의 위치 권한은 이 약관 동의와 별도로 운영체제(안드로이드·iOS·브라우저)에서 허용하거나 끌 수 있습니다.</li>
+<li>기기의 위치 권한은 이 약관 동의와 별도로 운영체제(안드로이드·iOS) 설정에서 허용하거나 끌 수 있습니다.</li>
 </ol>
 
 <h2>제6조 (개인위치정보의 수집과 이용)</h2>
@@ -317,7 +321,7 @@
 <p>상호: ${c} · 대표자: ${v(o.ceo)} · 주소: ${v(o.address)} · 사업자등록번호: ${v(o.businessNumber)} · 위치기반서비스사업 신고번호: ${v(o.locationBusinessNumber)} · 연락처: ${mail}</p>
 
 <h2>부칙</h2>
-<p>이 약관은 ${eff('location')}부터 시행합니다.</p>`;
+<p>이 약관은 ${eff('location')}부터 시행합니다. 변경 이력: ${hist('location')}</p>`;
       }
     }
   };
