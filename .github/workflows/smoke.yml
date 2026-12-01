@@ -5,11 +5,20 @@ jobs:
   smoke:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with: { node-version: 20 }
       - shell: bash
         run: |
           exec > >(tee /tmp/out) 2>&1
+          K=$(grep -oP "maptilerKey:\s*'\K[^']+" js/config.js || true)
+          T="https://api.maptiler.com/maps/streets-v2/256/12/3637/1612.png?key=$K"
+          G="https://api.maptiler.com/geocoding/cafe.json?key=$K&limit=1"
+          for h in "none" "Referer: https://mytripatoz.com/" "Referer: https://localhost/" "Origin: https://localhost" "Origin: capacitor://localhost" "Referer: capacitor://localhost/"; do
+            if [ "$h" = none ]; then a=(); else a=(-H "$h"); fi
+            echo "tile [$h] $(curl -s -o /tmp/b -w '%{http_code}' "${a[@]}" "$T") $(head -c 80 /tmp/b | tr -cd '[:print:]')"
+            echo "geo  [$h] $(curl -s -o /tmp/b -w '%{http_code}' "${a[@]}" "$G") $(head -c 80 /tmp/b | tr -cd '[:print:]')"
+          done
           npm i -s playwright@1.48.2 >/dev/null 2>&1 && npx -y playwright@1.48.2 install --with-deps chromium >/dev/null 2>&1
           cat > s.js <<'JS'
           const { chromium } = require('playwright');
