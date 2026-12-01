@@ -25,4 +25,9 @@ jobs:
           echo "== supabase auth logs (mail)"
           SQL="select timestamp, event_message from auth_logs where regexp_contains(event_message, '(?i)(mail|smtp|send|error|otp|signup|recover)') order by timestamp desc limit 25"
           curl -s -G "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs" --data-urlencode "sql=$SQL" --data-urlencode "iso_timestamp_start=$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%SZ)" -H "Authorization: Bearer $SB_TOKEN" > /tmp/lg; head -c 300 /tmp/lg; echo; jq -r '.result[]? | "\(.timestamp) \(.event_message[0:300])"' /tmp/lg 2>/dev/null | head -30
+          echo "== auth audit (recent)"
+          jq -n --arg q "select created_at, payload->>'action' as action, payload->>'actor_username' as who from auth.audit_log_entries order by created_at desc limit 12" '{query:$q}' > /tmp/q
+          curl -s -X POST "https://api.supabase.com/v1/projects/$REF/database/query" -H "Authorization: Bearer $SB_TOKEN" -H 'Content-Type: application/json' --data @/tmp/q | jq -c '.[]?' | sed -E 's/"who":"([^"]{0,2})[^"@]*@/"who":"\1***@/' | head -12
+          echo "== resend api test send to support@"
+          curl -s -X POST https://api.resend.com/emails -H "Authorization: Bearer $RESEND_KEY" -H 'Content-Type: application/json' -d '{"from":"루트로그 <no-reply@mytripatoz.com>","to":["support@mytripatoz.com"],"subject":"[점검] Resend 발송 테스트","text":"Resend API 키로 보낸 점검 메일입니다."}'; echo
           sleep 1; echo "::notice::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' /tmp/out)"
