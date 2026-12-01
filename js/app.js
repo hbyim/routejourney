@@ -1852,6 +1852,10 @@
       busy(true);
       try {
         const data = await cloud.signUp(email, v.password);
+        // 이미 가입된 이메일이면 Supabase는 오류 대신 빈 identities로 응답하고 메일을 보내지 않는다.
+        if (!data.session && data.user && Array.isArray(data.user.identities) && !data.user.identities.length) {
+          busy(false); toast('이미 가입된 이메일이에요. 로그인하거나 "비밀번호를 잊었어요"로 재설정해주세요.'); return;
+        }
         if (!data.session) { f.outerHTML = codeForm(email, 'signup'); startCooldown(); $('.code-form input[name=token]').focus(); }
         // session이 있으면 onAuth(SIGNED_IN)가 동의 화면으로 보낸다
       } catch (err) {
