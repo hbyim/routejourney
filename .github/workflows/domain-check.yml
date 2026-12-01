@@ -18,11 +18,11 @@ jobs:
           echo "== resend domains"
           curl -s https://api.resend.com/domains -H "Authorization: Bearer $RESEND_KEY" | head -c 600; echo
           echo "== resend recent emails"
-          curl -s "https://api.resend.com/emails?limit=10" -H "Authorization: Bearer $RESEND_KEY" | jq -c '[.data[]? | {created_at, to, subject, last_event}]' 2>/dev/null | head -c 1500; echo
+          curl -s "https://api.resend.com/emails?limit=10" -H "Authorization: Bearer $RESEND_KEY" > /tmp/em; jq -c '[.data[]? | {created_at, to, subject, last_event}]' /tmp/em 2>/dev/null | head -c 1500 || true; head -c 300 /tmp/em; echo
           REF=$(grep -oP "supabaseUrl:\s*'https://\K[a-z0-9]+" js/config.js); SB_TOKEN=$(printf %s "$SB_TOKEN" | tr -d '[:space:]')
           echo "== supabase auth config"
-          curl -s "https://api.supabase.com/v1/projects/$REF/config/auth" -H "Authorization: Bearer $SB_TOKEN" | jq -c '{site_url, smtp_host, smtp_port, smtp_user, smtp_admin_email, smtp_sender_name, mailer_autoconfirm, rate_limit_email_sent, smtp_pass_set: (.smtp_pass != null)}'
+          curl -s -w '\nHTTP %{http_code}\n' "https://api.supabase.com/v1/projects/$REF/config/auth" -H "Authorization: Bearer $SB_TOKEN" > /tmp/cfg; tail -1 /tmp/cfg; head -c 200 /tmp/cfg; echo; sed '$d' /tmp/cfg | jq -c '{site_url, smtp_host, smtp_port, smtp_user, smtp_admin_email, smtp_sender_name, mailer_autoconfirm, rate_limit_email_sent, smtp_pass_set: (.smtp_pass != null)}'
           echo "== supabase auth logs (mail)"
           SQL="select timestamp, event_message from auth_logs where regexp_contains(event_message, '(?i)(mail|smtp|send|error)') order by timestamp desc limit 15"
-          curl -s -G "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs.all" --data-urlencode "sql=$SQL" --data-urlencode "iso_timestamp_start=$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%SZ)" -H "Authorization: Bearer $SB_TOKEN" | jq -r '.result[]? | "\(.timestamp) \(.event_message[0:300])"' 2>/dev/null | head -30
+          curl -s -G "https://api.supabase.com/v1/projects/$REF/analytics/endpoints/logs.all" --data-urlencode "sql=$SQL" --data-urlencode "iso_timestamp_start=$(date -u -d '-2 days' +%Y-%m-%dT%H:%M:%SZ)" -H "Authorization: Bearer $SB_TOKEN" > /tmp/lg; head -c 300 /tmp/lg; echo; jq -r '.result[]? | "\(.timestamp) \(.event_message[0:300])"' /tmp/lg 2>/dev/null | head -30
           sleep 1; echo "::notice::$(sed ':a;N;$!ba;s/%/%25/g;s/\n/%0A/g' /tmp/out)"
