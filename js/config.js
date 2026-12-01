@@ -11,11 +11,13 @@ window.RL_CONFIG = {
   // 로그인 수단
   auth: { email: true, google: false, kakao: false },
 
-  // 지도 타일. OpenStreetMap 기본 타일은 상용 트래픽에 쓸 수 없으니 출시 전 상용 타일 키로 바꾸세요.
-  // 예: 'https://api.maptiler.com/maps/streets-v2/{z}/{x}/{y}.png?key=YOUR_KEY'
+  // 지도: MapTiler(유료) API 키. 넣으면 지도 타일과 장소 검색을 MapTiler로 씁니다.
+  // MapTiler 콘솔에서 허용 출처를 https://mytripatoz.com, https://localhost(안드로이드), capacitor://localhost(iOS)로 제한하세요.
+  maptilerKey: 'ktW8dllXVWoINXj9EmOI',
+  // 키가 없을 때 쓰는 지도 타일. OpenStreetMap 기본 타일은 상용 트래픽에 쓸 수 없습니다.
   tileUrl: 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png',
   tileAttribution: '&copy; OpenStreetMap',
-  // 장소 검색. 비워두면 tileUrl의 MapTiler 키를 쓰고, 그것도 없으면 OpenStreetMap Nominatim(무료, 소량 사용만 허용)을 씁니다.
+  // 장소 검색 키. 비워두면 maptilerKey를 쓰고, 그것도 없으면 OpenStreetMap Nominatim(무료, 소량 사용만 허용)을 씁니다.
   geocodeKey: '',
 
   // 운영자 정보: 약관, 개인정보처리방침, 화면 하단에 표시됩니다.
@@ -34,10 +36,13 @@ window.RL_CONFIG = {
   },
   legalEffectiveDate: '2026-11-01',
   // 문서별 시행일과 변경 이력 (없으면 legalEffectiveDate)
-  legalDates: { privacy: '2026-11-20', location: '2026-11-20' },
-  legalHistory: { privacy: '2026-11-01 최초 시행, 2026-11-20 개정(국외 이전·위탁 상세, 법정 보관 정보 추가)' },
+  legalDates: { privacy: '2026-12-01', location: '2026-12-01' },
+  legalHistory: {
+    privacy: '2026-11-01 최초 시행, 2026-11-20 개정(국외 이전·위탁 상세, 법정 보관 정보 추가), 2026-12-01 개정(지도 제공자 MapTiler 위탁·국외 이전 추가)',
+    location: '2026-11-01 최초 시행, 2026-11-20 개정(조항 정비), 2026-12-01 개정(현재 위치를 앱에서만 제공)'
+  },
 
-  // '현재 위치' 버튼. 'auto'는 위의 위치기반서비스사업 신고번호를 채우면 자동으로 켜져요.
+  // '현재 위치' 버튼(안드로이드·iOS 앱에서만 표시). 'auto'는 위의 위치기반서비스사업 신고번호를 채우면 자동으로 켜져요.
   // true면 신고번호가 없어도 켜고, false면 항상 숨겨요.
   currentLocation: 'auto',
 

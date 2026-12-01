@@ -8,6 +8,9 @@
   const NativeShare = NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.Share;
   // '현재 위치' 기능. 'auto'면 위치기반서비스사업 신고번호(operator.locationBusinessNumber)가 있을 때만 켠다.
   const LOC_ON = CFG.currentLocation === true || (CFG.currentLocation !== false && !!(CFG.operator && CFG.operator.locationBusinessNumber));
+  // '현재 위치'는 안드로이드·iOS 앱에서만 제공한다. 웹에서는 버튼과 가입 동의 항목을 숨기고,
+  // 앱에서 동의한 사람이 웹에서도 철회할 수 있도록 프로필의 동의 스위치만 남긴다.
+  const LOC_APP = LOC_ON && NATIVE;
   const DB_KEY = 'routelog.v1';
   const TOKYO = [35.6812, 139.7671];
   const CATS = {
@@ -400,6 +403,12 @@
   }
 
   /* ---------- 지도 ---------- */
+  // MapTiler 키가 있으면 MapTiler 지도(유료), 없으면 tileUrl(기본 OpenStreetMap)을 쓴다.
+  const MAPTILER_KEY = String(CFG.maptilerKey || '').trim();
+  const TILE = MAPTILER_KEY
+    ? { url: `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(MAPTILER_KEY)}`,
+        attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>' }
+    : { url: CFG.tileUrl || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: CFG.tileAttribution || '&copy; OpenStreetMap' };
   const maps = [];
   function clearMaps() { while (maps.length) { try { maps.pop().remove(); } catch (e) { /* noop */ } } }
   function makeMap(el, opts = {}) {
@@ -407,9 +416,7 @@
     if (!window.L) { el.innerHTML = '<p class="muted pad">지도를 불러오지 못했어요.</p>'; return null; }
     const m = L.map(el, { zoomControl: !opts.zoomPos, scrollWheelZoom: !!opts.scroll }).setView(opts.center || TOKYO, opts.zoom || 12);
     if (opts.zoomPos) L.control.zoom({ position: opts.zoomPos }).addTo(m);
-    L.tileLayer(CFG.tileUrl || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
-      maxZoom: 19, attribution: CFG.tileAttribution || '&copy; OpenStreetMap'
-    }).addTo(m);
+    L.tileLayer(TILE.url, { maxZoom: 19, attribution: TILE.attribution }).addTo(m);
     maps.push(m);
     setTimeout(() => m.invalidateSize(), 50);
     return m;
@@ -834,6 +841,7 @@
    * Nominatim은 무료지만 초당 1회·자동완성 금지 정책이 있어, 사용자가 검색 버튼을 누를 때만 요청한다. */
   function geocodeKey() {
     if (CFG.geocodeKey) return CFG.geocodeKey;
+    if (MAPTILER_KEY) return MAPTILER_KEY;
     const m = /api\.maptiler\.com.*[?&]key=([^&]+)/.exec(CFG.tileUrl || '');
     return m ? m[1] : '';
   }
@@ -887,8 +895,9 @@
       if (q.length < 2) { toast('검색어를 두 글자 이상 입력해주세요.'); return; }
       list.hidden = false; list.innerHTML = '<li class="muted">찾는 중…</li>';
       try {
-        const c = m.getCenter();
-        results = await geocode(q, { lat: c.lat, lng: c.lng });
+        // 검색 기준점은 지도 중심을 약 1km 단위로 반올림해서 보낸다(현재 위치가 그대로 전달되지 않게).
+        const c = m.getCenter(), r2 = x => Math.round(x * 100) / 100;
+        results = await geocode(q, { lat: r2(c.lat), lng: r2(c.lng) });
         list.innerHTML = results.length ? results.map((r, i) => `<li><button type="button" data-place-pick="${i}"><b>${esc(r.name)}</b><small>${esc(r.addr)}</small></button></li>`).join('')
           : '<li class="muted">검색 결과가 없어요. 다른 이름이나 주소로 찾거나 지도를 눌러 정해주세요.</li>';
       } catch (err) {
@@ -955,7 +964,7 @@
         <label>지역·도시<input class="input" name="area" maxlength="40" placeholder="예: 도쿄 시부야" value="${sp ? esc(sp.area || '') : ''}"></label>
         <datalist id="spotNames">${Object.values(db.spots).map(s => `<option value="${esc(s.name)}">`).join('')}</datalist>
         ${pickMapHtml('postMap')}
-        <div class="row between"><span class="small muted" id="locLabel">검색하거나 지도를 눌러 위치를 정해주세요.</span>${LOC_ON ? '<button type="button" class="btn sm ghost" data-act="geo">현재 위치</button>' : ''}</div>
+        <div class="row between"><span class="small muted" id="locLabel">검색하거나 지도를 눌러 위치를 정해주세요.</span>${LOC_APP ? '<button type="button" class="btn sm ghost" data-act="geo">현재 위치</button>' : ''}</div>
         <input type="hidden" name="lat"><input type="hidden" name="lng">
       </section>
       <section class="group">
@@ -1149,7 +1158,7 @@
     const u = me();
     return `<section class="card pad account"><h2>계정</h2>
       <p class="small muted">${esc(cloud.user && cloud.user.email || '')}</p>
-      ${LOC_ON ? `<label class="switch"><input type="checkbox" data-act="toggle-location" ${u.locationAgreedAt ? 'checked' : ''}> 위치기반서비스 이용 동의 (현재 위치 버튼)</label>` : ''}
+      ${LOC_ON && (NATIVE || u.locationAgreedAt) ? `<label class="switch"><input type="checkbox" data-act="toggle-location" ${u.locationAgreedAt ? 'checked' : ''}> 위치기반서비스 이용 동의 (현재 위치 버튼)</label>` : ''}
       <label class="switch"><input type="checkbox" data-act="toggle-marketing" ${u.marketing ? 'checked' : ''}> 이벤트·소식 알림 받기</label>
       <div class="row"><button class="btn ghost" data-act="set-password">${cloud.hasPassword() ? '비밀번호 변경' : '비밀번호 설정'}</button></div>
       <div class="row"><button class="btn ghost" data-act="logout">로그아웃</button><button class="btn danger" data-act="delete-account">회원 탈퇴</button></div>
@@ -1260,7 +1269,7 @@
         <label class="check-line"><input type="checkbox" name="age" required> [필수] 만 14세 이상이에요</label>
         <label class="check-line"><input type="checkbox" name="terms" required> [필수] <a href="#/legal/terms" target="_blank">이용약관</a> 동의</label>
         <label class="check-line"><input type="checkbox" name="privacy" required> [필수] <a href="#/legal/privacy" target="_blank">개인정보 수집·이용</a> 동의</label>
-        ${LOC_ON ? '<label class="check-line"><input type="checkbox" name="location"> [선택] <a href="#/legal/location" target="_blank">위치기반서비스 이용약관</a> 동의 (현재 위치 버튼)</label>' : ''}
+        ${LOC_APP ? '<label class="check-line"><input type="checkbox" name="location"> [선택] <a href="#/legal/location" target="_blank">위치기반서비스 이용약관</a> 동의 (현재 위치 버튼)</label>' : ''}
         <label class="check-line"><input type="checkbox" name="marketing"> [선택] 이벤트·소식 알림 받기</label>
         <button class="btn big block">시작하기</button>
       </form>
@@ -1667,7 +1676,7 @@
         break;
       }
       case 'geo':
-        if (!LOC_ON) break;
+        if (!LOC_APP) break;
         if (cloud && me() && !me().locationAgreedAt) {
           if (!(await confirmModal('위치기반서비스 이용에 동의할까요?', '현재 위치는 포스팅의 장소 입력에만 쓰고 따로 저장하지 않아요. <a href="#/legal/location" target="_blank">약관 보기</a>', '동의하고 사용'))) break;
           me().locationAgreedAt = new Date().toISOString();
