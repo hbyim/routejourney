@@ -409,6 +409,23 @@
     ? { url: `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(MAPTILER_KEY)}`,
         attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>' }
     : { url: CFG.tileUrl || 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', attribution: CFG.tileAttribution || '&copy; OpenStreetMap' };
+  // MapTiler 키는 https://mytripatoz.com 출처에서만 쓰도록 제한돼 있다. 앱의 웹뷰는 출처가 localhost라서
+  // 거절되므로, 앱에서는 MapTiler 요청을 네이티브 HTTP로 보내고 서비스 주소를 Referer로 붙인다.
+  const NativeHttp = NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
+  const MT_REFERER = CFG.publicUrl || 'https://mytripatoz.com/';
+  const mtNative = (url, responseType) => NativeHttp.request({ method: 'GET', url, headers: { Referer: MT_REFERER }, responseType })
+    .then(r => { if (r.status !== 200) throw new Error('maptiler ' + r.status); return r.data; });
+  const NativeTileLayer = window.L && L.TileLayer.extend({
+    createTile(coords, done) {
+      const img = document.createElement('img');
+      img.alt = ''; img.setAttribute('role', 'presentation');
+      img.onload = () => done(null, img); img.onerror = e => done(e, img);
+      mtNative(this.getTileUrl(coords), 'blob')
+        .then(b64 => { img.src = String(b64).startsWith('data:') ? b64 : 'data:image/png;base64,' + b64; })
+        .catch(e => done(e, img));
+      return img;
+    }
+  });
   const maps = [];
   function clearMaps() { while (maps.length) { try { maps.pop().remove(); } catch (e) { /* noop */ } } }
   function makeMap(el, opts = {}) {
@@ -416,7 +433,8 @@
     if (!window.L) { el.innerHTML = '<p class="muted pad">지도를 불러오지 못했어요.</p>'; return null; }
     const m = L.map(el, { zoomControl: !opts.zoomPos, scrollWheelZoom: !!opts.scroll }).setView(opts.center || TOKYO, opts.zoom || 12);
     if (opts.zoomPos) L.control.zoom({ position: opts.zoomPos }).addTo(m);
-    L.tileLayer(TILE.url, { maxZoom: 19, attribution: TILE.attribution }).addTo(m);
+    const tileOpts = { maxZoom: 19, attribution: TILE.attribution };
+    (MAPTILER_KEY && NativeHttp && NativeTileLayer ? new NativeTileLayer(TILE.url, tileOpts) : L.tileLayer(TILE.url, tileOpts)).addTo(m);
     maps.push(m);
     setTimeout(() => m.invalidateSize(), 50);
     return m;
@@ -858,8 +876,9 @@
     if (key) {
       const u = new URL(`https://api.maptiler.com/geocoding/${encodeURIComponent(q)}.json`);
       u.search = new URLSearchParams({ key, language: 'ko', limit: '6', ...(near ? { proximity: `${near.lng},${near.lat}` } : {}) });
-      const r = await fetch(u); if (!r.ok) throw new Error('geocode ' + r.status);
-      const j = await r.json();
+      let j;
+      if (MAPTILER_KEY && NativeHttp && key === MAPTILER_KEY) { j = await mtNative(u.toString(), 'json'); if (typeof j === 'string') j = JSON.parse(j); }
+      else { const r = await fetch(u); if (!r.ok) throw new Error('geocode ' + r.status); j = await r.json(); }
       return (j.features || []).map(f => ({
         name: f.text || f.place_name, addr: f.place_name || '', lat: f.center[1], lng: f.center[0],
         cat: guessCat('', ((f.properties && f.properties.categories) || [])[0] || '')
