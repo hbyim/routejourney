@@ -326,12 +326,27 @@ ${mt() ? '<tr><td>MapTiler AG(maptiler.com/privacy-policy)</td><td>스위스</td
     }
   };
 
+  // 하단 회사 정보: 회사 이름을 누르면 상세 정보가 펼쳐진다. 화면을 다시 그려도 펼친 상태를 기억한다.
+  let bizOpen = false;
+  document.addEventListener('click', e => {
+    const btn = e.target.closest && e.target.closest('.bizinfo-toggle');
+    if (!btn) return;
+    bizOpen = !bizOpen;
+    document.querySelectorAll('.bizinfo').forEach(el => {
+      el.classList.toggle('open', bizOpen);
+      const b = el.querySelector('.bizinfo-toggle'); if (b) b.setAttribute('aria-expanded', String(bizOpen));
+    });
+  });
+
   window.RL_LEGAL = {
     docs,
     footer() {
       const o = op();
-      const parts = [o.companyName && `상호 ${esc(o.companyName)}`, o.ceo && `대표 ${esc(o.ceo)}`, o.businessNumber && `사업자등록번호 ${esc(o.businessNumber)}`, o.mailOrderNumber && `통신판매업 ${esc(o.mailOrderNumber)}`, o.address && esc(o.address), o.email && `문의 <a href="mailto:${esc(o.email)}">${esc(o.email)}</a>`].filter(Boolean);
-      return `<nav class="legal-links"><a href="#/legal/terms">이용약관</a><a href="#/legal/privacy"><b>개인정보처리방침</b></a><a href="#/legal/location">위치기반서비스 이용약관</a><a href="#/legal/delete">계정 삭제 안내</a></nav>${parts.length ? `<p>${parts.join(' · ')}</p>` : ''}`;
+      const rows = [o.ceo && ['대표', esc(o.ceo)], o.address && ['주소', esc(o.address)], o.businessNumber && ['사업자등록번호', esc(o.businessNumber)], o.locationBusinessNumber && ['위치기반서비스사업 신고번호', esc(o.locationBusinessNumber)], o.mailOrderNumber && ['통신판매업 신고번호', esc(o.mailOrderNumber)], o.email && ['문의', `<a href="mailto:${esc(o.email)}">${esc(o.email)}</a>`]].filter(Boolean);
+      const links = '<nav class="legal-links"><a href="#/legal/terms">이용약관</a><a href="#/legal/privacy"><b>개인정보처리방침</b></a><a href="#/legal/location">위치기반서비스 이용약관</a><a href="#/legal/delete">계정 삭제 안내</a></nav>';
+      if (!o.companyName) return links;
+      const open = bizOpen ? ' open' : '';
+      return `${links}<div class="bizinfo${open}"><button type="button" class="bizinfo-toggle" aria-expanded="${bizOpen}">${esc(o.companyName)}<span class="bizinfo-caret" aria-hidden="true"></span></button><div class="bizinfo-body"><dl>${rows.map(([k, v]) => `<div><dt>${k}</dt><dd>${v}</dd></div>`).join('')}</dl></div></div>`;
     }
   };
 })();
