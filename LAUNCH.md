@@ -1,23 +1,63 @@
-# 출시 전 체크리스트
+# 출시·운영 체크리스트
 
-코드로 처리할 수 있는 것은 모두 들어가 있습니다. 아래는 운영자 계정, 계약, 법적 절차가 필요해 직접 하셔야 하는 일입니다.
+2026-12-15 기준 현재 상태입니다. 이미 끝난 항목은 체크했고, 확인이 필요한 항목은 그렇게 표시했습니다.
 
-## 꼭 필요한 것
+## 현재 상태 (완료)
 
-- [ ] Supabase 프로젝트 생성, `supabase/schema.sql` 실행, URL·anon key를 `js/config.js`에 입력 (README의 "서비스 모드 켜기")
-- [ ] Supabase Email 설정: Confirm email 끄기, 최소 비밀번호 길이 10, Letters and digits
-- [ ] 비밀번호 재설정 메일 발송용 SMTP 연결 (Resend, AWS SES 등)
-- [ ] (권장) 가입 봇 차단용 CAPTCHA (Supabase Auth의 Cloudflare Turnstile 연동)
-- [ ] MapTiler 키 발급 후 `config.js`의 `maptilerKey`에 넣기 (허용 출처: https://mytripatoz.com, https://localhost, capacitor://localhost). 지도와 장소 검색이 함께 MapTiler로 바뀝니다.
-- [ ] 사업자등록, `config.js`의 `operator` 정보(상호, 대표자, 사업자번호, 주소, 문의 메일, 개인정보 보호책임자) 입력
-- [ ] 위치기반서비스사업 신고 (방송통신위원회, "현재 위치" 기능 때문에 필요). `현재 위치` 버튼은 `js/config.js`의 `operator.locationBusinessNumber`에 신고번호를 넣으면 안드로이드·iOS 앱에서 자동으로 나타나고(웹에는 없음), 그 전에는 숨겨져 있습니다(`currentLocation`으로 강제로 켜거나 끌 수 있음).
-- [ ] `js/legal.js` 약관·방침 초안 법률 검토 후 `legalEffectiveDate` 확정
-- [ ] 도메인 구입 후 GitHub Pages 커스텀 도메인 연결 (Settings > Pages), Supabase Redirect URL과 `index.html`의 og:url·og:image 주소를 새 도메인으로 교체, `404.html`의 경로 수정
+- [x] Supabase 프로젝트 생성, `supabase/schema.sql` 실행, URL·anon key를 `js/config.js`에 입력
+- [x] 이메일 인증 켜짐 (가입 후 인증번호 입력), 비밀번호 규칙 10자 이상·영문+숫자+특수문자 (서버 최소 길이 설정은 대시보드 확인 필요)
+- [x] 소셜 로그인: 서버 기준 Google·Facebook 켜짐 (Kakao는 미확인)
+- [x] MapTiler 키 발급·입력, 허용 출처 제한 걸림 (타 도메인·무Referer 요청 403 실측)
+- [x] 도메인 연결: https://mytripatoz.com (GitHub Pages, main 푸시 시 Actions가 gh-pages로 자동 배포)
+- [x] Capacitor 네이티브 앱 (Android·iOS, `.github/workflows/mobile.yml` 빌드)
+- [x] 운영자 정보 `config.js`의 `operator`에 입력됨 (공개 저장소에 있으므로 주소가 거주지 주소인지 확인 필요)
+- [x] #11 포크 기본 공개 범위: 포크 모달(시작일·공개 범위 기본 나만 보기·소개글 복사 선택) 배포, 이슈 종료
+- [x] #12 profiles 공개 열: `public_profiles` 뷰 생성 + 타인 프로필 조회 클라이언트 배포 (본 테이블 잠금은 모바일 업데이트 후, 아래 참조)
 
-## 권장
+## 확인·결정 필요
 
-- [ ] Supabase 유료 플랜(백업, 사용량 한도 해제)
-- [ ] Google·Kakao 로그인 앱 등록
-- [ ] 오류 수집(Sentry 등)과 방문 분석 도구. 도입하면 개인정보처리방침의 위탁 항목에 추가해야 합니다.
-- [ ] 신고 처리 담당자와 처리 기준(응답 기한) 정하기
-- [ ] 앱스토어 출시가 필요하면 PWA를 감싸는 네이티브 앱(Capacitor 등) 검토
+- [ ] 비밀번호 재설정 메일용 SMTP 연결 여부 (Resend, AWS SES 등)
+- [ ] 위치기반서비스사업 신고번호가 `operator.locationBusinessNumber`에 들어가 있는지 (`현재 위치` 버튼 표시 조건)
+- [ ] `js/legal.js` 약관·방침 법률 검토와 `legalEffectiveDate` 확정
+- [ ] MapTiler 월 지출 상한 설정 (콘솔 Billing > Settings, 80% 알림·100% 시 키 무효화) — #14
+- [ ] 신고 운영자 알림 방식 결정 (메일/웹훅) — #15, 현재 신고 3인 자동 숨김만 동작
+- [ ] 오류 수집(Sentry 등)과 방문 분석 도입 여부. 도입하면 개인정보처리방침 위탁 항목에 추가
+- [ ] 백업 상태 확인 (아래 "백업" 참조) — #16
+
+## 모바일 업데이트 묶음 (P0 #12~#15)
+
+구버전 앱이 깨지는 변경을 한 번의 스토어 업데이트로 묶습니다. 준비 패치는 저장소 밖 작업 폴더에 보관 중입니다.
+
+### 1. 빌드에 포함할 코드 패치 (main 반영 후 웹 배포 확인 → 앱 빌드)
+
+- [ ] #13 사진 서명 URL 준비 패치 `issue-13-prep.patch` (서명 URL 표시+폴백, `photo_path` 저장)
+- [ ] #14 지도 키 분리 패치 `issue-14-prep.patch` + 새 키 2개 발급(`routelog-web`: 허용 출처 mytripatoz.com / `routelog-app`: 허용 User-Agent RouteLogApp), `js/config.js`의 `maptilerKeyWeb`/`maptilerKeyApp`에 입력
+- [ ] #15 CAPTCHA 패치 `issue-15-prep.patch` + Cloudflare Turnstile 위젯 생성(허용 호스트 mytripatoz.com, Managed), 사이트 키를 config에 입력 (비밀 키는 Supabase에만)
+- [ ] #11 포크 모달·#12 `public_profiles` 뷰 조회는 이미 main에 있음 — 앱 빌드에 포함되는지 확인
+- [ ] 검증: 웹에서 포크 모달, 타인 프로필·댓글 작성자 표시, 사진 표시, 지도·장소 검색, 가입·로그인(CAPTCHA 위젯 표시) 확인. 앱 실기기에서 CAPTCHA 위젯(iOS iframe 방식)과 지도 확인
+
+### 2. 스토어 배포 후 실행할 서버 작업 (순서 중요)
+
+1. [ ] #13 `photo_path` 열 추가·백필 SQL (`supabase/migrations/20261215_photo_path.sql`) — 순서 무관·재실행 안전이라 배포 전에 해도 됨
+2. [ ] #12 profiles 본 테이블 잠금 SQL `routelog-issue12-stage2.sql` (= `supabase/migrations/20261215_profiles_lock.sql`)
+   - 검증: anon으로 profiles 민감 열 조회 차단, `public_profiles` 공개 열 조회 정상, 타인 프로필 표시 정상
+3. [ ] #13 사진 버킷 비공개 전환 SQL (`supabase/migrations/20261215_photos_private.sql`, 패치에 포함)
+   - 검증: 비공개 사진 옛 공개 주소 400/404, 공개 가이드 사진 비로그인 표시, 링크 가이드·본인 비공개 사진 표시, 타인 서명 발급 거부
+   - 주의: `supabase/schema.sql`의 버킷 `public=true` 절을 이때 함께 수정 (재실행 시 재공개 방지)
+4. [ ] #15 rate limit SQL `routelog-issue15-ratelimit.sql` (= 패치의 `supabase/migrations/20261215_rate_limit.sql`)
+   - 검증: 확인 쿼리로 트리거 존재 확인, 정상 포스팅·편집이 막히지 않는지 확인
+5. [ ] #15 Supabase Authentication > Bot and Abuse Protection에서 CAPTCHA 켜기 (Turnstile 비밀 키 입력)
+   - 검증: 가입·비밀번호 로그인·비밀번호 재설정·인증번호 재발송 실측. 문제 시 토글을 끄면 즉시 복구
+6. [ ] 구 공용 MapTiler 키 삭제 (웹 배포 후 캐시된 옛 웹이 구 키를 쓰므로 기간을 두고 삭제)
+   - 검증: 웹·앱 지도 타일과 장소 검색 정상
+
+주의: 2·3·5를 스토어 업데이트 배포 전에 실행하면 구버전 앱에서 타인 프로필이 비고, 사진이 깨지고, 가입·로그인이 거부됩니다.
+
+## 백업
+
+- Supabase 자동 백업은 유료 플랜만: Pro 일일 백업 7일 보관, Team 14일, Enterprise 최대 30일. Free는 자동 백업 없음. PITR은 유료 애드온(7일 창 약 $100/월)이며 켜면 일일 백업이 대체됩니다.
+- 확인 위치: Supabase 대시보드 > Database > Backups (최신 백업 날짜 확인), 조직 플랜은 Billing에서 확인.
+- **사진 버킷 파일은 DB 백업에 포함되지 않습니다** (메타데이터 행만 포함). 별도 복사가 필요합니다.
+- 수동 백업: `supabase db dump`(스키마) + `--data-only`(데이터) 또는 `pg_dump`. 사진은 Storage > Settings에서 S3 액세스 키를 만들어 rclone 등으로 버킷 복사.
+- 복원 절차: 대시보드 Database > Backups에서 복원(유료) 또는 새 프로젝트에 덤프 복원 후 사진 파일을 같은 버킷·경로로 복사. 복원 후 가이드·포스트·사진 표시와 로그인 확인.
+- 최소 대안(백업이 없을 때): 주 1회 DB 덤프 + 사진 버킷 복사를 외부 저장소에 보관하고, 날짜별 폴더로 최근 4주치 유지. 분기 1회 새 프로젝트에 복원해 보는 훈련 권장.
