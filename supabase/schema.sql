@@ -281,10 +281,31 @@ language sql stable security definer set search_path = public as $$
   select exists (select 1 from public.guides g where g.id = gid and g.owner_id = auth.uid())
 $$;
 
+-- profiles 본 테이블은 본인 행만 읽는다. 동의 시각·마케팅 동의·활성 여행 ID 같은
+-- 본인 전용 열이 타인에게 새지 않게 하기 위함이다 (#12).
+-- 타인 프로필의 공개 열(id,name,bio,color)은 아래 public_profiles 뷰로만 읽는다.
+-- 주의: 운영 DB에 이 파일을 통째로 다시 실행하면 본 테이블 잠금까지 한 번에 적용되므로,
+-- 타인 프로필을 뷰로 읽는 클라이언트가 배포된 뒤에만 실행하세요.
+-- 운영 DB에는 supabase/migrations/20261215_profiles_public_view.sql (1단계) →
+-- 클라이언트 배포 → supabase/migrations/20261215_profiles_lock.sql (3단계) 순서를 쓰세요.
 drop policy if exists profiles_read on public.profiles;
-create policy profiles_read on public.profiles for select using (true);
+drop policy if exists profiles_read_own on public.profiles;
+create policy profiles_read_own on public.profiles
+  for select to authenticated using (id = auth.uid());
 drop policy if exists profiles_update on public.profiles;
 create policy profiles_update on public.profiles for update using (id = auth.uid()) with check (id = auth.uid());
+revoke all on public.profiles from anon;
+revoke insert, delete, truncate, references, trigger on public.profiles from authenticated;
+grant select, update on public.profiles to authenticated;
+
+-- 공개 열만 담은 뷰. security_invoker = false(기본값)라 뷰 소유자 권한으로 읽으며,
+-- 본 테이블을 본인 행만으로 조인 뒤에도 anon/타인이 공개 열을 읽을 수 있다.
+create or replace view public.public_profiles
+  with (security_invoker = false, security_barrier = true) as
+  select id, name, bio, color from public.profiles;
+revoke all on public.public_profiles from public;
+revoke all on public.public_profiles from anon, authenticated;
+grant select on public.public_profiles to anon, authenticated;
 
 drop policy if exists spots_read on public.spots;
 create policy spots_read on public.spots for select using (true);

@@ -74,6 +74,17 @@
       if (error && /listed/.test(error.message || '')) { postCols = '*'; console.warn('posts.listed 계산 열이 없어요. supabase/migrations/20261112_location_privacy.sql 을 적용하세요.'); }
     };
     const postsQ = () => sb.from('posts').select(postCols);
+    // 타인 프로필은 공개 열(id,name,bio,color)만 담은 public_profiles 뷰로 읽는다 (#12).
+    // 본인 프로필 전체(동의·활성 여행 등)는 loadAll에서 profiles 본 테이블로 읽고,
+    // 수정(updateProfile)도 본 테이블을 쓴다. 뷰를 아직 만들지 않은 DB(1단계 SQL 미실행)에서는
+    // 예전처럼 profiles에서 공개 열만 읽어 화면이 깨지지 않게 한다.
+    const pubProfiles = async build => {
+      const res = await build(sb.from('public_profiles').select('id,name,bio,color'));
+      if (!res.error) return res.data;
+      if (res.error.code !== 'PGRST205' && res.error.code !== '42P01') throw res.error;
+      console.warn('public_profiles 뷰가 없어요. supabase/migrations/20261215_profiles_public_view.sql 을 적용하세요.');
+      return ok(await build(sb.from('profiles').select('id,name,bio,color')));
+    };
 
     /* ---------- 행 ↔ 앱 모델 ---------- */
     const toUser = r => ({ id: r.id, name: r.name, bio: r.bio || '', color: r.color, activeTripId: r.active_trip_id, termsAgreedAt: r.terms_agreed_at, locationAgreedAt: r.location_agreed_at, marketing: r.marketing_agreed });
@@ -163,7 +174,7 @@
         const spotIds = uniq(Object.values(db.guides).flatMap(g => g.items.map(i => i.spotId)).concat(Object.values(db.posts).map(p => p.spotId))).filter(id => !db.spots[id]);
         for (const ids of chunks(spotIds)) (await sb.from('spots').select('*').in('id', ids).then(ok)).forEach(r => { db.spots[r.id] = toSpot(r); });
         const userIds = uniq(Object.values(db.guides).flatMap(g => [g.ownerId, ...g.items.map(i => i.by)]).concat(Object.values(db.posts).map(p => p.userId))).filter(id => !db.users[id]);
-        for (const ids of chunks(userIds)) (await sb.from('profiles').select('id,name,bio,color').in('id', ids).then(ok)).forEach(r => { db.users[r.id] = toUser(r); });
+        for (const ids of chunks(userIds)) (await pubProfiles(q => q.in('id', ids))).forEach(r => { db.users[r.id] = toUser(r); });
         // 원본 가이드가 지워져서 못 불러온 경우 화면이 깨지지 않게 연결을 끊는다
         Object.values(db.guides).forEach(g => { if (g.forkedFrom && !db.guides[g.forkedFrom]) g.forkedFrom = null; });
       },
@@ -179,7 +190,7 @@
       },
       async ensureUser(db, id) {
         const [prof, guides, posts] = await Promise.all([
-          sb.from('profiles').select('id,name,bio,color').eq('id', id).maybeSingle().then(ok),
+          pubProfiles(q => q.eq('id', id).maybeSingle()),
           sb.from('guides').select('*, guide_items(*)').eq('owner_id', id).limit(100).then(ok),
           postsQ().eq('user_id', id).order('at', { ascending: false }).limit(60).then(ok)
         ]);
@@ -209,7 +220,7 @@
         Object.keys(db.comments).forEach(k => { if (db.comments[k].postId === postId) delete db.comments[k]; });
         rows.forEach(r => { db.comments[r.id] = toComment(r); });
         const ids = uniq(rows.map(r => r.user_id)).filter(id => !db.users[id]);
-        if (ids.length) (await sb.from('profiles').select('id,name,bio,color').in('id', ids).then(ok)).forEach(r => { db.users[r.id] = toUser(r); });
+        if (ids.length) (await pubProfiles(q => q.in('id', ids))).forEach(r => { db.users[r.id] = toUser(r); });
       },
       async search(db, text) {
         const k = text.replace(/[%,()]/g, ' ').trim();
