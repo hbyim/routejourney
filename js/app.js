@@ -323,8 +323,14 @@
       forkedFrom: null, createdAt: new Date().toISOString(), baseLikes: 0, baseSaves: 0, tags: [], items: [], visibility: 'public'
     }, fields);
   }
-  function fork(g) {
+  const todayLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`; };
+  // 포크본은 원본 포스팅을 담고 있으므로, 공개 범위를 명시하지 않으면 나만 보기로 둔다.
+  // (링크 공유 가이드를 포크했을 때 원본 내용이 공개 피드·탐색에 노출되는 것을 막기 위함)
+  function fork(g, opts = {}) {
     const ng = newGuide({
+      visibility: VIS[opts.visibility] ? opts.visibility : 'private',
+      desc: opts.copyDesc ? (g.desc || '').slice(0, 200) : '',
+      startDate: /^\d{4}-\d{2}-\d{2}$/.test(opts.startDate || '') ? opts.startDate : todayLocal(),
       title: (g.title + ' (내 버전)').slice(0, 60), city: g.city, forkedFrom: g.id,
       forkedFromTitle: `${userOf(g.ownerId).name}님의 「${g.title}」`.slice(0, 120), tags: [...(g.tags || [])],
       items: g.items.filter(itemSpot).map(it => ({ ...it, id: uid('i') }))
@@ -332,6 +338,17 @@
     db.guides[ng.id] = ng;
     save();
     return ng;
+  }
+  function openForkModal(g) {
+    if (!g) return;
+    openModal(`<h2>가이드 포크</h2>
+      <p class="small muted">「${esc(g.title)}」를 내 버전으로 복사해요. 원본 포스팅이 담겨 있으니 공개 범위는 기본으로 나만 보기로 둬요. 전체 공개로 두면 원본 포스팅도 공개 목록에 보일 수 있어요.</p>
+      <form class="form flat" data-form="fork" data-id="${esc(g.id)}">
+        <label>여행 시작일<input class="input" type="date" name="startDate" value="${todayLocal()}"></label>
+        <label>공개 범위<select class="input" name="visibility">${Object.entries(VIS).map(([k, label]) => `<option value="${k}" ${k === 'private' ? 'selected' : ''}>${label}</option>`).join('')}</select></label>
+        ${g.desc ? '<label class="check-line"><input type="checkbox" name="copyDesc"> 원본 소개글 복사하기</label>' : ''}
+        <div class="row end"><button type="button" class="btn ghost" data-close>취소</button><button class="btn">포크하기</button></div>
+      </form>`);
   }
   function findOrCreateSpot({ name, cat, lat, lng, area }) {
     const near = Object.values(db.spots).find(s => s.name.trim() === name.trim() && s.cat === cat && distM(s, { lat, lng }) < 300);
@@ -1556,10 +1573,8 @@
         break;
       case 'fork': {
         if (!requireAuth()) break;
-        const ng = fork(db.guides[id]);
-        if (cloud) quiet(syncGuide(ng));
-        toast('포크했어요. 스팟을 더하거나 순서를 바꿔보세요.');
-        location.hash = '#/guide/' + ng.id + '/edit';
+        closeModal();
+        openForkModal(db.guides[id]);
         break;
       }
       case 'follow': {
@@ -1933,6 +1948,15 @@
       closeModal();
       if (cloud) { try { await push(cloud.report(f.dataset.type, f.dataset.id, reason)); } catch (err) { return; } }
       toast('신고가 접수됐어요. 검토 후 조치할게요.');
+    } else if (kind === 'fork') {
+      if (!requireAuth()) return;
+      const src = db.guides[f.dataset.id];
+      if (!src) { closeModal(); toast('가이드를 찾을 수 없어요.'); return; }
+      const ng = fork(src, { startDate: v.startDate, visibility: v.visibility, copyDesc: !!v.copyDesc });
+      closeModal();
+      if (cloud) quiet(syncGuide(ng));
+      toast(ng.visibility === 'private' ? '포크했어요. 나만 보기로 만들었으니, 공개하려면 편집에서 공개 범위를 바꿔주세요.' : '포크했어요. 스팟을 더하거나 순서를 바꿔보세요.');
+      location.hash = '#/guide/' + ng.id + '/edit';
     } else if (kind === 'start-trip') {
       if (!requireAuth()) return;
       const g = newGuide({ title: v.title.trim().slice(0, 60), city: v.city.trim().slice(0, 40) || '도쿄', startDate: v.startDate || null });
