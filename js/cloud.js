@@ -5,8 +5,10 @@
   const CHUNK = 100;
   const chunks = (arr, n = CHUNK) => { const out = []; for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n)); return out; };
   const uniq = arr => Array.from(new Set(arr.filter(Boolean)));
-  // 공개 사진 주소에서 photos 버킷 안의 경로만 꺼낸다 (?v= 같은 뒷부분은 뺀다)
-  const photoPath = url => { const m = /\/object\/public\/photos\/([^?#]+)/.exec(url || ''); return m ? decodeURIComponent(m[1]) : null; };
+  // 사진 주소(공개/서명)에서 photos 버킷 안의 경로만 꺼낸다 (?v= 같은 뒷부분은 뺀다)
+  const photoPath = url => { const m = /\/object\/(?:public|sign)\/photos\/([^?#]+)/.exec(url || ''); return m ? decodeURIComponent(m[1]) : null; };
+  // 서명 URL 유효 시간(초). 버킷을 비공개로 바꾼 뒤(#13)에도 이 시간만큼은 발급된 주소가 살아 있다.
+  const SIGN_TTL = 3600;
 
   function create(cfg) {
     const webBase = () => (window.Capacitor && window.Capacitor.isNativePlatform() && cfg.publicUrl) || location.origin + location.pathname;
@@ -86,10 +88,29 @@
       return ok(await build(sb.from('profiles').select('id,name,bio,color')));
     };
 
+    // 사진은 서명 URL로 보여준다 (#13 준비). 버킷이 아직 공개인 동안에도 서명 URL은 동작하고,
+    // 발급에 실패하면 DB에 저장된 공개 주소를 그대로 써서 화면이 깨지지 않게 한다.
+    // 버킷을 비공개로 바꾸면 공개 주소는 죽고 서명 URL만 남는다.
+    let signWarned = false;
+    const signPhotos = async db => {
+      const now = Date.now();
+      const targets = Object.values(db.posts).filter(p => p.photoPath && (!p.photoExp || p.photoExp - now < 600000));
+      for (const group of chunks(targets)) {
+        const { data, error } = await sb.storage.from('photos').createSignedUrls(group.map(p => p.photoPath), SIGN_TTL);
+        if (error || !data) {
+          if (!signWarned) { signWarned = true; console.warn('사진 서명 URL 발급에 실패해 저장된 주소를 그대로 써요.', error && error.message); }
+          return;
+        }
+        const byPath = {};
+        data.forEach(d => { if (d.signedUrl) byPath[d.path] = d.signedUrl; });
+        group.forEach(p => { if (byPath[p.photoPath]) { p.photo = byPath[p.photoPath]; p.photoExp = now + SIGN_TTL * 1000; } });
+      }
+    };
+
     /* ---------- 행 ↔ 앱 모델 ---------- */
     const toUser = r => ({ id: r.id, name: r.name, bio: r.bio || '', color: r.color, activeTripId: r.active_trip_id, termsAgreedAt: r.terms_agreed_at, locationAgreedAt: r.location_agreed_at, marketing: r.marketing_agreed });
     const toSpot = r => ({ id: r.id, name: r.name, cat: r.cat, lat: r.lat, lng: r.lng, area: r.area || '' });
-    const toPost = r => ({ id: r.id, userId: r.user_id, spotId: r.spot_id, at: r.at, text: r.text || '', rating: r.rating, cost: r.cost || 0, currency: r.currency || 'JPY', weather: r.weather || null, tags: r.tags || [], photo: r.photo_url, hidden: r.hidden, listed: r.listed });
+    const toPost = r => ({ id: r.id, userId: r.user_id, spotId: r.spot_id, at: r.at, text: r.text || '', rating: r.rating, cost: r.cost || 0, currency: r.currency || 'JPY', weather: r.weather || null, tags: r.tags || [], photo: r.photo_url, photoPath: r.photo_path || photoPath(r.photo_url), hidden: r.hidden, listed: r.listed });
     const toComment = r => ({ id: r.id, postId: r.post_id, userId: r.user_id, body: r.body, at: r.created_at, hidden: r.hidden });
     // 덧글 테이블을 아직 안 만들었으면(서버 SQL 미실행) 알아들을 수 있는 말로 바꾼다
     const noTable = err => {
@@ -177,6 +198,7 @@
         for (const ids of chunks(userIds)) (await pubProfiles(q => q.in('id', ids))).forEach(r => { db.users[r.id] = toUser(r); });
         // 원본 가이드가 지워져서 못 불러온 경우 화면이 깨지지 않게 연결을 끊는다
         Object.values(db.guides).forEach(g => { if (g.forkedFrom && !db.guides[g.forkedFrom]) g.forkedFrom = null; });
+        await signPhotos(db);
       },
       async ensureGuide(db, id) {
         if (db.guides[id]) return db.guides[id];
@@ -279,32 +301,42 @@
         const path = `${api.user.id}/${name}.jpg`;
         // 포스팅마다 새 경로라 덮어쓰기(upsert)가 필요 없다. upsert는 저장소 UPDATE 권한까지 요구하는데 photos 버킷에는 그 정책이 없어 업로드가 거부됐다.
         await sb.storage.from('photos').upload(path, blob, { contentType: 'image/jpeg', cacheControl: '31536000' }).then(ok);
-        return sb.storage.from('photos').getPublicUrl(path).data.publicUrl;
+        const pub = sb.storage.from('photos').getPublicUrl(path).data.publicUrl;
+        const signed = await sb.storage.from('photos').createSignedUrl(path, SIGN_TTL).then(r => r.data && r.data.signedUrl).catch(() => null);
+        return { url: pub, display: signed || pub, path };
       },
       createPost: (p, photoDataUrl) => q(async () => {
-        let url = null;
-        if (photoDataUrl) url = await api.uploadPhoto(p.id, photoDataUrl);
-        const row = { id: p.id, user_id: api.user.id, spot_id: p.spotId, at: p.at, text: p.text, rating: p.rating, cost: p.cost, currency: p.currency || 'JPY', weather: p.weather || null, tags: p.tags, photo_url: url };
-        const res = await withoutMissingWeather(row, r => sb.from('posts').insert(r));
+        let up = null;
+        if (photoDataUrl) up = await api.uploadPhoto(p.id, photoDataUrl);
+        const row = { id: p.id, user_id: api.user.id, spot_id: p.spotId, at: p.at, text: p.text, rating: p.rating, cost: p.cost, currency: p.currency || 'JPY', weather: p.weather || null, tags: p.tags, photo_url: up && up.url, photo_path: up && up.path };
+        const res = await withoutMissingWeather(row, r => sb.from('posts').insert(r)).then(async r => {
+          // photo_path 열을 아직 추가하지 않은 DB면 그 열만 빼고 다시 저장한다 (#13 준비 SQL 전에도 동작)
+          if (!r.error || !/photo_path/.test(r.error.message || '')) return r;
+          delete row.photo_path;
+          return withoutMissingWeather(row, x => sb.from('posts').insert(x));
+        });
         if (res.error && /currency/.test(res.error.message || '')) {
           // posts.currency 열을 아직 추가하지 않은 DB: 엔은 예전처럼 저장하고, 다른 통화는 잘못된 금액이 남지 않게 막는다
           if (row.currency !== 'JPY') throw Object.assign(new Error(res.error.message), { userMessage: '아직 엔 외의 통화는 저장할 수 없어요. 운영자에게 알려주세요.' });
           delete row.currency;
           await sb.from('posts').insert(row).then(ok);
         } else ok(res);
-        return url;
+        return up && up.display;
       }),
       // 사진을 바꾸면 새 파일 이름으로 먼저 올리고, 포스팅이 새 주소를 가리킨 뒤에 예전 파일을 지운다.
       // 덮어쓰기 권한이 없고, 중간에 실패해도 포스팅이 없는 파일을 가리키지 않게 하기 위해서다.
       updatePost: (p, photoDataUrl, oldPhotoUrl) => q(async () => {
-        let url = null;
-        if (photoDataUrl) url = await api.uploadPhoto(p.id, photoDataUrl, `${p.id}-${Date.now().toString(36)}`);
+        let up = null;
+        if (photoDataUrl) up = await api.uploadPhoto(p.id, photoDataUrl, `${p.id}-${Date.now().toString(36)}`);
         const row = { spot_id: p.spotId, at: p.at, text: p.text, rating: p.rating, cost: p.cost, currency: p.currency || 'JPY', weather: p.weather || null, tags: p.tags };
-        if (url) row.photo_url = url;
-        ok(await withoutMissingWeather(row, r => sb.from('posts').update(r).eq('id', p.id).eq('user_id', api.user.id)));
-        const old = url && photoPath(oldPhotoUrl);
-        if (old) await sb.storage.from('photos').remove([old]);
-        return url;
+        if (up) { row.photo_url = up.url; row.photo_path = up.path; }
+        const upd = r => sb.from('posts').update(r).eq('id', p.id).eq('user_id', api.user.id);
+        let res = await withoutMissingWeather(row, upd);
+        if (res.error && /photo_path/.test(res.error.message || '')) { delete row.photo_path; res = await withoutMissingWeather(row, upd); }
+        ok(res);
+        const old = up && photoPath(oldPhotoUrl);
+        if (old && old !== up.path) await sb.storage.from('photos').remove([old]);
+        return up && up.display;
       }),
       deletePost: (id, photoUrl) => q(async () => {
         await sb.from('posts').delete().eq('id', id).then(ok);
@@ -368,6 +400,15 @@
         await sb.rpc('delete_my_account').then(ok);
         await sb.auth.signOut();
         api.user = null;
+      },
+      // 만료된 서명 URL을 다시 발급한다 (화면을 오래 열어 둔 경우)
+      async refreshPhoto(post) {
+        const path = post && (post.photoPath || photoPath(post.photo));
+        if (!path) return null;
+        const { data, error } = await sb.storage.from('photos').createSignedUrl(path, SIGN_TTL);
+        if (error || !data) return null;
+        post.photoPath = path; post.photo = data.signedUrl; post.photoExp = Date.now() + SIGN_TTL * 1000;
+        return data.signedUrl;
       },
       flush: () => chain
     };

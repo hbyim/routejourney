@@ -38,6 +38,7 @@ create table if not exists public.posts (
   weather text check (weather in ('sunny', 'partly', 'cloudy', 'rain', 'storm', 'snow', 'fog')),
   tags text[] not null default '{}',
   photo_url text,
+  photo_path text,
   hidden boolean not null default false,
   created_at timestamptz not null default now()
 );
@@ -384,7 +385,17 @@ create policy comments_delete on public.comments for delete to authenticated
 drop policy if exists reports_insert on public.reports;
 create policy reports_insert on public.reports for insert to authenticated with check (reporter_id = auth.uid());
 
+-- 사진 경로 열 (#13): 서명 URL 발급과 저장소 정책이 공개 주소 파싱에 기대지 않게 한다
+alter table public.posts add column if not exists photo_path text;
+update public.posts
+set photo_path = substring(photo_url from '/object/public/photos/([^?#]+)')
+where photo_path is null and photo_url like '%/object/public/photos/%';
+create index if not exists posts_photo_path_idx on public.posts (photo_path) where photo_path is not null;
+
 -- ---------- 사진 저장소 ----------
+-- 주의 (#13): 버킷 비공개 전환은 supabase/migrations/20261215_photos_private.sql 로 따로 적용한다.
+-- 전환한 뒤에 이 파일을 통째로 다시 실행하면 아래 public = true 가 버킷을 다시 공개로 되돌리므로,
+-- 전환 시점에 이 절도 함께 고쳐야 한다.
 insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
 values ('photos', 'photos', true, 2097152, array['image/jpeg', 'image/png', 'image/webp'])
 on conflict (id) do update set public = true, file_size_limit = 2097152, allowed_mime_types = array['image/jpeg', 'image/png', 'image/webp'];

@@ -205,7 +205,7 @@
   // zoom: 누르면 사진을 크게 보고 덧글을 다는 창이 열린다
   function photoBox(post, spot, cls = '', zoom = false) {
     if (post && post.photo) {
-      const img = `<img class="photo ${cls}" src="${esc(post.photo)}" alt="${esc(spot.name)} 사진" loading="lazy">`;
+      const img = `<img class="photo ${cls}" data-photo="${esc(post.id)}" src="${esc(post.photo)}" alt="${esc(spot.name)} 사진" loading="lazy">`;
       return zoom ? `<button type="button" class="photo-btn ${cls}" data-act="view-photo" data-id="${esc(post.id)}" aria-label="${esc(spot.name)} 사진 크게 보기">${img}</button>` : img;
     }
     const c = CATS[spot.cat] || CATS.etc;
@@ -989,7 +989,7 @@
       </ol>
       <label class="photo-drop" id="photoDrop">
         <input type="file" accept="image/jpeg,image/png,image/webp,image/heic,image/heif" name="photo" hidden>
-        <span id="photoPreview" class="photo-preview">${p && p.photo ? `<img src="${esc(p.photo)}" alt="지금 사진">` : `<b>사진 고르기</b><small>탭해서 사진 선택 · 촬영 위치 정보는 지워져요</small>`}</span>
+        <span id="photoPreview" class="photo-preview">${p && p.photo ? `<img data-photo="${esc(p.id)}" src="${esc(p.photo)}" alt="지금 사진">` : `<b>사진 고르기</b><small>탭해서 사진 선택 · 촬영 위치 정보는 지워져요</small>`}</span>
       </label>
       <section class="group">
         <h2>장소</h2>
@@ -1399,7 +1399,7 @@
     const u = userOf(p.userId);
     openModal(`<div class="viewer">
       <button type="button" class="viewer-close" data-close aria-label="닫기">✕</button>
-      <figure class="viewer-photo">${p.photo ? `<img src="${esc(p.photo)}" alt="${esc(s.name)} 사진">` : photoBox(p, s)}</figure>
+      <figure class="viewer-photo">${p.photo ? `<img data-photo="${esc(p.id)}" src="${esc(p.photo)}" alt="${esc(s.name)} 사진">` : photoBox(p, s)}</figure>
       <div class="viewer-side">
         <div class="who">${avatar(u, 32)}<span><b>${esc(u.name)}</b><small class="muted">${esc(s.name)} · ${ago(p.at)}</small></span></div>
         ${p.text ? `<p class="viewer-text">${esc(p.text)}</p>` : ''}
@@ -1529,6 +1529,15 @@
   }
 
   /* ---------- 이벤트 ---------- */
+  // 서명 URL이 만료돼 사진이 깨지면 한 번만 다시 발급받아 교체한다 (#13)
+  document.addEventListener('error', e => {
+    const img = e.target;
+    if (!cloud || !img || img.tagName !== 'IMG' || !img.dataset.photo || img.dataset.retried) return;
+    const post = db.posts[img.dataset.photo];
+    if (!post) return;
+    img.dataset.retried = '1';
+    cloud.refreshPhoto(post).then(url => { if (url) img.src = url; }).catch(() => {});
+  }, true);
   document.addEventListener('click', async e => {
     const closer = e.target.closest('[data-close]');
     if (closer) { e.preventDefault(); closeModal(); return; }
