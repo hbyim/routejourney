@@ -19,6 +19,11 @@ window.RL_CONFIG = {
   tileAttribution: '&copy; OpenStreetMap',
   // 장소 검색 키. 비워두면 maptilerKey를 쓰고, 그것도 없으면 OpenStreetMap Nominatim(무료, 소량 사용만 허용)을 씁니다.
   geocodeKey: '',
+  // 웹/앱 키를 분리하면 아래 두 칸을 채우세요. 비워두면 maptilerKey를 씁니다.
+  // 웹 키: MapTiler 콘솔 Allowed HTTP origins에 mytripatoz.com만 등록.
+  // 앱 키: Allowed user-agent header에 RouteLogApp 등록(앱이 네이티브 요청에 이 UA를 붙입니다).
+  maptilerKeyWeb: '',
+  maptilerKeyApp: '',
 
   // 운영자 정보: 약관, 개인정보처리방침, 화면 하단에 표시됩니다.
   operator: {

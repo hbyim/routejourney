@@ -421,7 +421,8 @@
 
   /* ---------- 지도 ---------- */
   // MapTiler 키가 있으면 MapTiler 지도(유료), 없으면 tileUrl(기본 OpenStreetMap)을 쓴다.
-  const MAPTILER_KEY = String(CFG.maptilerKey || '').trim();
+  // 웹/앱 키 분리: 플랫폼별 키가 있으면 그걸, 없으면 공용 maptilerKey를 쓴다(하위호환).
+  const MAPTILER_KEY = String((NATIVE ? CFG.maptilerKeyApp : CFG.maptilerKeyWeb) || CFG.maptilerKey || '').trim();
   const TILE = MAPTILER_KEY
     ? { url: `https://api.maptiler.com/maps/streets-v2/256/{z}/{x}/{y}{r}.png?key=${encodeURIComponent(MAPTILER_KEY)}`,
         attribution: '<a href="https://www.maptiler.com/copyright/" target="_blank" rel="noopener">&copy; MapTiler</a> <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">&copy; OpenStreetMap contributors</a>' }
@@ -430,7 +431,8 @@
   // 거절되므로, 앱에서는 MapTiler 요청을 네이티브 HTTP로 보내고 서비스 주소를 Referer로 붙인다.
   const NativeHttp = NATIVE && window.Capacitor.Plugins && window.Capacitor.Plugins.CapacitorHttp;
   const MT_REFERER = CFG.publicUrl || 'https://mytripatoz.com/';
-  const mtNative = (url, responseType) => NativeHttp.request({ method: 'GET', url, headers: { Referer: MT_REFERER }, responseType })
+  // User-Agent를 고정해 앱 전용 키를 MapTiler 콘솔의 Allowed user-agent header(RouteLogApp)로 제한할 수 있게 한다.
+  const mtNative = (url, responseType) => NativeHttp.request({ method: 'GET', url, headers: { Referer: MT_REFERER, 'User-Agent': 'RouteLogApp/1.0' }, responseType })
     .then(r => { if (r.status !== 200) throw new Error('maptiler ' + r.status); return r.data; });
   const NativeTileLayer = window.L && L.TileLayer.extend({
     createTile(coords, done) {
