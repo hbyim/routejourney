@@ -66,7 +66,13 @@
     // 쓰기는 한 줄로 세워 순서를 지킨다 (스팟 → 포스트 → 가이드 → 항목 순으로 외래키가 맞도록)
     let chain = Promise.resolve();
     const q = fn => { const p = chain.then(fn); chain = p.catch(() => {}); return p; };
-    const ok = ({ data, error }) => { if (error) throw error; return data; };
+    const ok = ({ data, error }) => {
+      if (error) {
+        if (/rate_limit_exceeded/.test(error.message || '')) error.userMessage = '짧은 시간에 너무 많이 작성했어요. 잠시 후 다시 시도해주세요.';
+        throw error;
+      }
+      return data;
+    };
     // posts 의 계산 열 listed(전체 공개 가이드에 들어간 포스팅인지). 아직 SQL을 적용하지 않은 DB면 빼고 읽는다.
     let postCols = '*, listed', postColsChecked = false;
     const checkPostCols = async () => {
@@ -345,11 +351,13 @@
 
       /* ---------- 계정 ---------- */
       // 메일 인증 없이 바로 가입한다 (Supabase의 Confirm email 설정을 끈 경우). 켜져 있으면 session 없이 돌아온다.
-      async signUp(email, password) {
-        return ok(await sb.auth.signUp({ email, password, options: { data: { has_password: true }, emailRedirectTo: webBase() } }));
+      // captchaToken: Turnstile 위젯 토큰. Supabase에서 CAPTCHA 보호를 켜면
+      // 가입·로그인·비밀번호 재설정·인증번호 재발송에 토큰이 없으면 거부된다.
+      async signUp(email, password, captchaToken) {
+        return ok(await sb.auth.signUp({ email, password, options: { data: { has_password: true }, emailRedirectTo: webBase(), captchaToken: captchaToken || undefined } }));
       },
-      async resetPassword(email) {
-        return ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: webBase() }));
+      async resetPassword(email, captchaToken) {
+        return ok(await sb.auth.resetPasswordForEmail(email, { redirectTo: webBase(), captchaToken: captchaToken || undefined }));
       },
       // 메일로 받은 인증번호 확인. type: signup(가입 확인) | recovery(비밀번호 재설정)
       async verifyEmailCode(email, token, type) {
@@ -357,11 +365,11 @@
         if (data && data.user) api.user = data.user;
         return data;
       },
-      async resendSignupCode(email) {
-        return ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: webBase() } }));
+      async resendSignupCode(email, captchaToken) {
+        return ok(await sb.auth.resend({ type: 'signup', email, options: { emailRedirectTo: webBase(), captchaToken: captchaToken || undefined } }));
       },
-      async signInPassword(email, password) {
-        return ok(await sb.auth.signInWithPassword({ email, password }));
+      async signInPassword(email, password, captchaToken) {
+        return ok(await sb.auth.signInWithPassword({ email, password, options: { captchaToken: captchaToken || undefined } }));
       },
       hasPassword() { return !!(api.user && api.user.user_metadata && api.user.user_metadata.has_password); },
       async setPassword(password) {

@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self' 'unsafe-inline' https://challenges.cloudflare.com; frame-src https://challenges.cloudflare.com; style-src 'unsafe-inline'; base-uri 'self'; object-src 'none'">
+  <title>로봇 확인</title>
+  <style>body{margin:0;font-family:sans-serif}.cf-turnstile{display:flex;justify-content:center}</style>
+</head>
+<body>
+  <!-- 앱(Capacitor) 안에서 Turnstile 위젯을 띄우기 위한 페이지.
+       앱 출처(capacitor://localhost 등)에서는 위젯이 거부될 수 있어,
+       공개 웹 주소의 이 페이지를 iframe으로 열고 토큰을 postMessage로 넘긴다.
+       사이트 키는 공개 값이라 주소로 받아도 된다. 비밀 키는 여기 없다. -->
+  <div id="box"></div>
+  <script src="https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit" async defer></script>
+  <script>
+    (function () {
+      var key = new URLSearchParams(location.search).get('sitekey') || '';
+      if (!/^[0-9A-Za-z_-]+$/.test(key)) return;
+      var widget = null;
+      function send(token) {
+        parent.postMessage({ type: 'routelog-captcha', token: token || '' }, '*');
+      }
+      function render() {
+        if (!window.turnstile) { setTimeout(render, 100); return; }
+        widget = window.turnstile.render('#box', {
+          sitekey: key,
+          callback: send,
+          'expired-callback': function () { send(''); },
+          'error-callback': function () { send(''); }
+        });
+      }
+      render();
+      // 부모(앱)가 토큰을 쓴 뒤 새 토큰을 받도록 리셋 요청을 받는다.
+      // 앱 출처만 인정한다.
+      window.addEventListener('message', function (e) {
+        if (!/^(capacitor:\/\/localhost|https:\/\/localhost|https:\/\/mytripatoz\.com)$/.test(e.origin)) return;
+        if (e.data && e.data.type === 'routelog-captcha-reset' && widget !== null && window.turnstile) {
+          window.turnstile.reset(widget);
+        }
+      });
+    })();
+  </script>
+</body>
+</html>

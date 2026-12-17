@@ -155,6 +155,7 @@
       <p><b>${esc(email)}</b>로 인증번호를 보냈어요.</p>
       <label>인증번호<input class="input otp" name="token" required inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6,10}" maxlength="10" placeholder="6자리 숫자" aria-describedby="codeHelp"></label>
       ${recovery ? `<input type="hidden" name="email" value="${esc(email)}" data-pw-email>${pwFields('새 비밀번호')}` : ''}
+      ${captchaHtml()}
       <button class="btn big block">${recovery ? '비밀번호 바꾸기' : '인증하고 가입 완료'}</button>
       <div class="row between small"><button type="button" class="linkish" data-act="resend-code" data-email="${esc(email)}" data-type="${type}">번호 다시 받기</button><span class="muted" data-cooldown></span></div>
       <p class="small muted" id="codeHelp">메일이 안 보이면 스팸함을 확인해주세요. 메일의 링크를 눌러도 돼요.</p>
@@ -186,6 +187,77 @@
     if (/reauth/i.test(m)) return '보안을 위해 다시 로그인한 뒤 바꿔주세요.';
     return '비밀번호를 저장하지 못했어요.';
   }
+
+  /* ---------- 로봇 확인 (Cloudflare Turnstile) ----------
+   * config.js의 turnstileSiteKey가 비어 있으면 아무것도 하지 않는다.
+   * Supabase에서 CAPTCHA 보호를 켜면 가입·로그인·비밀번호 재설정·인증번호
+   * 재발송에 토큰이 필요하므로, 켜기 전에 사이트 키를 채운 버전을 먼저 배포한다.
+   * 앱(Capacitor) 안에서는 출처가 capacitor://localhost(iOS)라 위젯이 직접
+   * 뜨지 않을 수 있어, 공개 웹 주소의 captcha.html을 iframe으로 열어 토큰을 받는다. */
+  const CAPTCHA_KEY = CFG.turnstileSiteKey || '';
+  const captchaHtml = () => CAPTCHA_KEY ? '<div class="captcha-box" data-captcha></div>' : '';
+  let turnstileLoading = null;
+  function loadTurnstile() {
+    if (window.turnstile) return Promise.resolve();
+    if (!turnstileLoading) turnstileLoading = new Promise((resolve, reject) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.async = true; s.onload = resolve; s.onerror = reject;
+      document.head.appendChild(s);
+    });
+    return turnstileLoading;
+  }
+  function mountCaptchas(root) {
+    if (!CAPTCHA_KEY || !root) return;
+    root.querySelectorAll('[data-captcha]').forEach(box => {
+      const form = box.closest('form');
+      if (!form || form._captchaMounted) return;
+      form._captchaMounted = true;
+      if (NATIVE && CFG.publicUrl) {
+        const frame = document.createElement('iframe');
+        frame.src = CFG.publicUrl.replace(/\/?$/, '/') + 'captcha.html?sitekey=' + encodeURIComponent(CAPTCHA_KEY);
+        frame.title = '로봇 확인';
+        frame.style.cssText = 'border:0;width:100%;height:76px';
+        box.appendChild(frame);
+        form._captchaFrame = frame;
+      } else {
+        loadTurnstile().then(() => {
+          form._captchaWidget = window.turnstile.render(box, {
+            sitekey: CAPTCHA_KEY,
+            callback: token => { form._captchaToken = token; },
+            'expired-callback': () => { form._captchaToken = ''; },
+            'error-callback': () => { form._captchaToken = ''; }
+          });
+        }).catch(() => { box.textContent = '로봇 확인을 불러오지 못했어요. 연결을 확인해주세요.'; });
+      }
+    });
+  }
+  // 앱 iframe(captcha.html)이 보낸 토큰 받기. 공개 웹 주소에서 온 것만 인정한다.
+  window.addEventListener('message', e => {
+    if (!CAPTCHA_KEY || !CFG.publicUrl) return;
+    let origin = '';
+    try { origin = new URL(CFG.publicUrl).origin; } catch (_) { return; }
+    if (e.origin !== origin || !e.data || e.data.type !== 'routelog-captcha') return;
+    document.querySelectorAll('form').forEach(form => {
+      if (form._captchaFrame && form._captchaFrame.contentWindow === e.source) form._captchaToken = e.data.token || '';
+    });
+  });
+  // 토큰은 한 번만 쓸 수 있어 시도할 때마다 위젯을 새로 받는다
+  function resetCaptcha(form) {
+    if (!form) return;
+    form._captchaToken = '';
+    if (form._captchaWidget != null && window.turnstile) window.turnstile.reset(form._captchaWidget);
+    if (form._captchaFrame && form._captchaFrame.contentWindow) {
+      form._captchaFrame.contentWindow.postMessage({ type: 'routelog-captcha-reset' }, '*');
+    }
+  }
+  // 제출 전에 확인: 키가 없으면 통과, 있으면 토큰이 있어야 한다
+  function captchaTokenOf(form) {
+    if (!CAPTCHA_KEY) return '';
+    if (!form._captchaToken) { toast('로봇이 아닌지 확인이 끝난 뒤 다시 눌러주세요.'); return null; }
+    return form._captchaToken;
+  }
+  const captchaError = m => /captcha/i.test(m) ? '로봇 확인에 실패했어요. 다시 시도해주세요.' : null;
   function toast(msg) {
     const t = $('#toast');
     t.textContent = msg;
@@ -1275,11 +1347,13 @@
       ${signup ? `<form class="form flat" data-form="signup">
         <label>이메일<input class="input" type="email" name="email" required autocomplete="email" placeholder="you@example.com" data-pw-email></label>
         ${pwFields('비밀번호')}
+        ${captchaHtml()}
         <button class="btn big block">가입하기</button>
         <p class="small muted">다른 사이트에서 쓰는 비밀번호는 피하고, 비밀번호 관리 앱(iCloud 키체인, Google 비밀번호 관리자 등)이 만들어주는 비밀번호를 쓰면 가장 안전해요.</p>
       </form>` : `<form class="form flat" data-form="login">
         <label>이메일<input class="input" type="email" name="email" required autocomplete="email" placeholder="you@example.com"></label>
         <label>비밀번호<input class="input" type="password" name="password" required autocomplete="current-password"></label>
+        ${captchaHtml()}
         <button class="btn big block">로그인</button>
         <div class="row between small"><a href="#/signup">처음이면 회원가입</a><button type="button" class="linkish" data-act="forgot-password">비밀번호를 잊었어요</button></div>
       </form>`}` : ''}
@@ -1429,6 +1503,7 @@
     lastFocus = document.activeElement;
     m.innerHTML = `<div class="modal-back" data-close></div><div class="modal-card ${cls}" role="dialog" aria-modal="true">${html}</div>`;
     m.hidden = false;
+    mountCaptchas(m);
     document.body.classList.add('no-scroll');
     const f = m.querySelector('input:not([type=hidden]), select, textarea, button');
     if (f) f.focus();
@@ -1526,6 +1601,7 @@
 
     renderNav(nav);
     app.innerHTML = html + (window.RL_LEGAL ? `<footer class="sitefoot mobile-foot">${window.RL_LEGAL.footer()}</footer>` : '');
+    mountCaptchas(app);
     if (mount) mount();
     window.scrollTo(0, keep === true ? sy : 0);
   }
@@ -1767,11 +1843,15 @@
       case 'resend-code': {
         const left = 60 - Math.floor((Date.now() - codeSentAt) / 1000);
         if (left > 0) { toast(`${left}초 후에 다시 받을 수 있어요.`); break; }
+        const form = el.closest('form');
+        const token = captchaTokenOf(form);
+        if (token === null) break;
         try {
-          if (el.dataset.type === 'recovery') await cloud.resetPassword(el.dataset.email);
-          else await cloud.resendSignupCode(el.dataset.email);
+          if (el.dataset.type === 'recovery') await cloud.resetPassword(el.dataset.email, token);
+          else await cloud.resendSignupCode(el.dataset.email, token);
           codeFails = 0; startCooldown(); toast('인증번호를 다시 보냈어요.');
-        } catch (err) { console.error(err); toast(codeError(err)); }
+        } catch (err) { console.error(err); toast(captchaError((err.code || '') + ' ' + (err.message || '')) || codeError(err)); }
+        resetCaptcha(form);
         break;
       }
       case 'forgot-password': {
@@ -1779,6 +1859,7 @@
         openModal(`<h2>비밀번호 재설정</h2><form class="form flat" data-form="forgot">
           <p class="small muted">가입한 이메일로 인증번호를 보내요. 번호를 넣고 새 비밀번호를 정하면 돼요.</p>
           <label>이메일<input class="input" type="email" name="email" required autocomplete="email" value="${esc(em)}"></label>
+          ${captchaHtml()}
           <div class="row end"><button type="button" class="btn ghost" data-close>취소</button><button class="btn">인증번호 받기</button></div>
         </form>`);
         break;
@@ -1854,44 +1935,52 @@
       if (cloud && v.q.trim()) { busy(true); try { await cloud.search(db, v.q); } catch (err) { console.error(err); } busy(false); }
       location.hash = '#/explore?' + new URLSearchParams({ q: v.q, sort: v.sort });
     } else if (kind === 'login') {
+      const token = captchaTokenOf(f);
+      if (token === null) return;
       busy(true);
       try {
-        await cloud.signInPassword(v.email.trim(), v.password);
+        await cloud.signInPassword(v.email.trim(), v.password, token);
       } catch (err) {
         console.error(err);
         busy(false);
+        resetCaptcha(f);
         const m = (err.code || '') + ' ' + (err.message || '');
         if (/not.?confirmed/i.test(m)) {
-          // 가입 인증을 안 끝낸 계정: 번호를 새로 보내고 입력 칸을 띄운다
+          // 가입 인증을 안 끝낸 계정: 입력 칸을 띄운다. 번호 재발송에도 로봇 확인
+          // 토큰이 필요해서(CAPTCHA 켠 경우) 자동으로 보내지 않고 버튼으로 받게 한다.
           const email = v.email.trim();
-          try { await cloud.resendSignupCode(email); } catch (e2) { console.error(e2); }
-          f.outerHTML = codeForm(email, 'signup'); startCooldown();
-          toast('메일 인증이 아직이에요. 메일로 받은 번호를 넣어주세요.');
+          if (!CAPTCHA_KEY) { try { await cloud.resendSignupCode(email); } catch (e2) { console.error(e2); } }
+          f.outerHTML = codeForm(email, 'signup'); mountCaptchas(document);
+          if (!CAPTCHA_KEY) startCooldown();
+          toast(CAPTCHA_KEY ? '메일 인증이 아직이에요. 로봇 확인 후 "번호 다시 받기"를 눌러주세요.' : '메일 인증이 아직이에요. 메일로 받은 번호를 넣어주세요.');
           return;
         }
-        toast(/rate|limit|too many/i.test(m) ? '시도가 너무 많아요. 잠시 후 다시 시도해주세요.' : '이메일 또는 비밀번호가 맞지 않아요.');
+        toast(captchaError(m) || (/rate|limit|too many/i.test(m) ? '시도가 너무 많아요. 잠시 후 다시 시도해주세요.' : '이메일 또는 비밀번호가 맞지 않아요.'));
       }
     } else if (kind === 'signup') {
       const email = v.email.trim();
       if (!passwordOk(v.password, email)) { toast('비밀번호 규칙을 모두 지켜주세요.'); return; }
       if (v.password !== v.password2) { toast('두 비밀번호가 달라요.'); return; }
+      const token = captchaTokenOf(f);
+      if (token === null) return;
       busy(true);
       try {
-        const data = await cloud.signUp(email, v.password);
+        const data = await cloud.signUp(email, v.password, token);
         // 이미 가입된 이메일이면 Supabase는 오류 대신 빈 identities로 응답하고 메일을 보내지 않는다.
         if (!data.session && data.user && Array.isArray(data.user.identities) && !data.user.identities.length) {
           busy(false); toast('이미 가입된 이메일이에요. 로그인하거나 "비밀번호를 잊었어요"로 재설정해주세요.'); return;
         }
-        if (!data.session) { f.outerHTML = codeForm(email, 'signup'); startCooldown(); $('.code-form input[name=token]').focus(); }
+        if (!data.session) { f.outerHTML = codeForm(email, 'signup'); mountCaptchas(document); startCooldown(); $('.code-form input[name=token]').focus(); }
         // session이 있으면 onAuth(SIGNED_IN)가 동의 화면으로 보낸다
       } catch (err) {
         console.error(err);
         busy(false);
+        resetCaptcha(f);
         const m = (err.code || '') + ' ' + (err.message || '');
-        toast(/already|exists|registered/i.test(m) ? '이미 가입된 이메일이에요. 로그인해주세요.'
+        toast(captchaError(m) || (/already|exists|registered/i.test(m) ? '이미 가입된 이메일이에요. 로그인해주세요.'
           : /rate|limit|too many/i.test(m) ? '시도가 너무 많아요. 잠시 후 다시 시도해주세요.'
           : /email.*invalid|invalid.*email/i.test(m) ? '이메일 주소를 확인해주세요.'
-          : /weak|password/i.test(m) ? passwordError(err) : '가입하지 못했어요. 잠시 후 다시 시도해주세요.');
+          : /weak|password/i.test(m) ? passwordError(err) : '가입하지 못했어요. 잠시 후 다시 시도해주세요.'));
       }
     } else if (kind === 'password') {
       if (!passwordOk(v.password, v.email)) { toast('비밀번호 규칙을 모두 지켜주세요.'); return; }
@@ -1923,13 +2012,15 @@
         toast(codeError(err));
       }
     } else if (kind === 'forgot') {
+      const token = captchaTokenOf(f);
+      if (token === null) return;
       busy(true);
       try {
-        await cloud.resetPassword(v.email.trim());
-        f.outerHTML = codeForm(v.email.trim(), 'recovery'); startCooldown();
+        await cloud.resetPassword(v.email.trim(), token);
+        f.outerHTML = codeForm(v.email.trim(), 'recovery'); mountCaptchas(document); startCooldown();
       } catch (err) {
-        console.error(err); busy(false);
-        toast(/rate|limit/i.test(err.message || '') ? '잠시 후 다시 시도해주세요. 메일 요청이 너무 잦아요.' : '메일을 보내지 못했어요. 주소를 확인해주세요.');
+        console.error(err); busy(false); resetCaptcha(f);
+        toast(captchaError((err.code || '') + ' ' + (err.message || '')) || (/rate|limit/i.test(err.message || '') ? '잠시 후 다시 시도해주세요. 메일 요청이 너무 잦아요.' : '메일을 보내지 못했어요. 주소를 확인해주세요.'));
       }
     } else if (kind === 'consent') {
       if (!v.age || !v.terms || !v.privacy) { toast('필수 항목에 동의해주세요.'); return; }

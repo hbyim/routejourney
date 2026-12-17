@@ -461,3 +461,137 @@ create trigger profiles_location_withdraw after update of location_agreed_at on 
 drop trigger if exists profiles_deleted_location_logs on public.profiles;
 create trigger profiles_deleted_location_logs after delete on public.profiles
   for each row execute function public.purge_my_location_logs();
+
+-- ---------- 작성 rate limit (#15) ----------
+-- ⚠ 아직 실행하지 마세요. 모바일 스토어 업데이트 배포 후 단계입니다.
+-- 임계값과 설명은 supabase/migrations/20261215_rate_limit.sql 참고
+-- ---------- created_at 서버 시각 강제 ----------
+create or replace function public.force_created_at() returns trigger
+language plpgsql as $$
+begin
+  if current_user in ('authenticated', 'anon') then
+    -- 가이드·스팟은 upsert 수정 때도 insert 트리거가 먼저 돌므로,
+    -- 이미 있는 행이면 원래 created_at을 건드리지 않는다
+    if tg_table_name = 'guides' and exists (select 1 from public.guides where id = new.id) then
+      return new;
+    end if;
+    if tg_table_name = 'spots' and exists (select 1 from public.spots where id = new.id) then
+      return new;
+    end if;
+    new.created_at := now();
+  end if;
+  return new;
+end $$;
+
+-- ---------- rate limit 본체 ----------
+-- 인자: 작성자 열 이름, 시간당 상한, 신규 계정(24시간 이내) 시간당 상한, 하루 상한(0=없음)
+create or replace function public.rate_limit_insert() returns trigger
+language plpgsql security definer set search_path = public as $$
+declare
+  actor uuid := (to_jsonb(new) ->> tg_argv[0])::uuid;
+  lim int := tg_argv[1]::int;
+  new_lim int := tg_argv[2]::int;
+  daily int := tg_argv[3]::int;
+  acct timestamptz;
+  n int;
+begin
+  if current_user not in ('authenticated', 'anon') or actor is null then
+    return new;
+  end if;
+  -- 이미 있는 가이드·스팟의 수정(upsert)은 새 작성이 아니므로 세지 않는다
+  if tg_table_name = 'guides' and exists (select 1 from public.guides where id = new.id) then
+    return new;
+  end if;
+  if tg_table_name = 'spots' and exists (select 1 from public.spots where id = new.id) then
+    return new;
+  end if;
+  select created_at into acct from public.profiles where id = actor;
+  if acct is not null and acct > now() - interval '24 hours' then
+    lim := new_lim;
+  end if;
+  execute format(
+    'select count(*) from public.%I where %I = $1 and created_at > now() - interval ''1 hour''',
+    tg_table_name, tg_argv[0]) into n using actor;
+  if n >= lim then
+    raise exception 'rate_limit_exceeded' using errcode = 'P0001',
+      hint = tg_table_name || ' hourly limit ' || lim;
+  end if;
+  if daily > 0 then
+    execute format(
+      'select count(*) from public.%I where %I = $1 and created_at > now() - interval ''24 hours''',
+      tg_table_name, tg_argv[0]) into n using actor;
+    if n >= daily then
+      raise exception 'rate_limit_exceeded' using errcode = 'P0001',
+        hint = tg_table_name || ' daily limit ' || daily;
+    end if;
+  end if;
+  return new;
+end $$;
+
+-- ---------- 개수 세기용 인덱스 ----------
+create index if not exists posts_user_created_idx on public.posts (user_id, created_at desc);
+create index if not exists comments_user_created_idx on public.comments (user_id, created_at desc);
+create index if not exists guides_owner_created_idx on public.guides (owner_id, created_at desc);
+create index if not exists spots_creator_created_idx on public.spots (created_by, created_at desc);
+create index if not exists reports_reporter_created_idx on public.reports (reporter_id, created_at desc);
+create index if not exists follows_follower_created_idx on public.follows (follower_id, created_at desc);
+create index if not exists likes_user_created_idx on public.likes (user_id, created_at desc);
+create index if not exists saves_user_created_idx on public.saves (user_id, created_at desc);
+
+-- ---------- 트리거 연결 ----------
+drop trigger if exists posts_force_created on public.posts;
+create trigger posts_force_created before insert on public.posts
+  for each row execute function public.force_created_at();
+drop trigger if exists posts_rate_limit on public.posts;
+create trigger posts_rate_limit before insert on public.posts
+  for each row execute function public.rate_limit_insert('user_id', '30', '10', '100');
+
+drop trigger if exists comments_force_created on public.comments;
+create trigger comments_force_created before insert on public.comments
+  for each row execute function public.force_created_at();
+drop trigger if exists comments_rate_limit on public.comments;
+create trigger comments_rate_limit before insert on public.comments
+  for each row execute function public.rate_limit_insert('user_id', '30', '10', '100');
+
+drop trigger if exists guides_force_created on public.guides;
+create trigger guides_force_created before insert on public.guides
+  for each row execute function public.force_created_at();
+drop trigger if exists guides_rate_limit on public.guides;
+create trigger guides_rate_limit before insert on public.guides
+  for each row execute function public.rate_limit_insert('owner_id', '10', '3', '30');
+
+drop trigger if exists spots_force_created on public.spots;
+create trigger spots_force_created before insert on public.spots
+  for each row execute function public.force_created_at();
+drop trigger if exists spots_rate_limit on public.spots;
+create trigger spots_rate_limit before insert on public.spots
+  for each row execute function public.rate_limit_insert('created_by', '30', '10', '100');
+
+drop trigger if exists reports_force_created on public.reports;
+create trigger reports_force_created before insert on public.reports
+  for each row execute function public.force_created_at();
+drop trigger if exists reports_rate_limit on public.reports;
+create trigger reports_rate_limit before insert on public.reports
+  for each row execute function public.rate_limit_insert('reporter_id', '20', '10', '50');
+
+drop trigger if exists follows_force_created on public.follows;
+create trigger follows_force_created before insert on public.follows
+  for each row execute function public.force_created_at();
+drop trigger if exists follows_rate_limit on public.follows;
+create trigger follows_rate_limit before insert on public.follows
+  for each row execute function public.rate_limit_insert('follower_id', '60', '20', '200');
+
+drop trigger if exists likes_force_created on public.likes;
+create trigger likes_force_created before insert on public.likes
+  for each row execute function public.force_created_at();
+drop trigger if exists likes_rate_limit on public.likes;
+create trigger likes_rate_limit before insert on public.likes
+  for each row execute function public.rate_limit_insert('user_id', '120', '60', '0');
+
+drop trigger if exists saves_force_created on public.saves;
+create trigger saves_force_created before insert on public.saves
+  for each row execute function public.force_created_at();
+drop trigger if exists saves_rate_limit on public.saves;
+create trigger saves_rate_limit before insert on public.saves
+  for each row execute function public.rate_limit_insert('user_id', '120', '60', '0');
+
