@@ -15,7 +15,7 @@ window.RL_CONFIG = {
   // Supabase 대시보드에서 CAPTCHA 보호를 켜기 전에 이 키를 먼저 채워 배포해야 한다.
   // 순서를 바꾸면 토큰 없는 가입·로그인·비밀번호 재설정이 전부 거부된다.
   // 비밀 키(secret)는 여기에 넣지 말고 Supabase 대시보드에만 입력한다.
-  turnstileSiteKey: '',
+  turnstileSiteKey: '0x4AAAAAAG0BBMiVPhSUj2PK',
 
   // 지도: MapTiler(유료) API 키. 넣으면 지도 타일과 장소 검색을 MapTiler로 씁니다.
   // MapTiler 콘솔에서 허용 출처를 https://mytripatoz.com, https://localhost(안드로이드), capacitor://localhost(iOS)로 제한하세요.
