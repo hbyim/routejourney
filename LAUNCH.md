@@ -16,7 +16,7 @@
 - [x] #13 사진 서명 URL 패치 main 반영·배포, `photo_path` 열 추가·백필 SQL 실행 완료 (버킷 비공개 전환은 모바일 업데이트 후)
 - [x] #14 지도 키 웹/앱 분리 패치 반영, MapTiler 월 지출 상한 설정, 새 키 2개 발급·`js/config.js` 입력 완료 (웹 키 출처 제한·앱 키 User-Agent 제한 실측)
 - [x] #15 Turnstile CAPTCHA 패치 반영, 위젯 생성·사이트 키 입력 완료, 사용자 브라우저에서 확인 완료 (Supabase 활성화는 모바일 업데이트 후)
-- [x] 앱 버전 1.1.0으로 bump (Android versionName·iOS MARKETING_VERSION, iOS 빌드 번호 2). Google Play 현재 버전 1.0.41, iOS 스토어 버전은 미확인
+- [x] 앱 버전 1.1.1로 bump (Android versionName·iOS MARKETING_VERSION, iOS 빌드 번호 2. 2026-12-19 루트라인 디자인을 넣으며 1.1.0에서 올림). Google Play 현재 버전 1.0.41, iOS 스토어 버전은 미확인
 
 ## 확인·결정 필요
 
@@ -32,7 +32,7 @@
 
 ## 모바일 업데이트 묶음 (P0 #12~#15)
 
-구버전 앱이 깨지는 변경을 한 번의 스토어 업데이트(1.1.0)로 묶습니다. 준비 패치는 모두 main에 반영됐습니다.
+구버전 앱이 깨지는 변경을 한 번의 스토어 업데이트(1.1.1)로 묶습니다. 준비 패치는 모두 main에 반영됐습니다.
 
 ### 1. 빌드에 포함할 코드 패치 — 완료, 앱 빌드·스토어 배포만 남음
 
@@ -40,9 +40,10 @@
 - [x] #14 지도 키 분리 패치 반영 + 새 키 2개 발급·입력, MapTiler 월 지출 상한 설정 완료
 - [x] #15 CAPTCHA 패치 반영 + Turnstile 위젯 생성·사이트 키 입력, 사용자 브라우저 확인 완료 (비밀 키는 활성화 시점에 Supabase에만 입력)
 - [x] #11 포크 모달·#12 `public_profiles` 뷰 조회 main 포함 확인
-- [x] 버전 1.1.0 bump (Google Play 현재 1.0.41, iOS 스토어 버전 미확인 — 제출 전 확인)
-- [ ] 앱 빌드·스토어 배포: GitHub Actions `routelog-android` 아티팩트(AAB 서명 여부 확인) 또는 로컬 빌드로 Play Console 제출, iOS는 Xcode Archive로 App Store Connect 제출
-- [ ] 실기기 검증: 지도 타일·장소 검색(앱 키), 로그인 폼 Turnstile iframe·로그인 성공, 사진 표시, 포크 기본값 나만 보기, 타인 프로필·댓글 작성자 표시
+- [x] 루트라인 디자인(#39) main 반영: 아이콘 색, 떠 있는 탭바, 포크 동선 표시
+- [x] 버전 1.1.1 bump (Google Play 현재 1.0.41, iOS 스토어 버전 미확인 — 제출 전 확인)
+- [ ] 앱 빌드·스토어 배포: GitHub Actions `routelog-android` 아티팩트(1.1.1은 버전 코드 52, 업로드 키 서명 확인됨) 또는 로컬 빌드로 Play Console 제출, iOS는 Xcode Archive로 App Store Connect 제출
+- [ ] 실기기 검증: 루트라인 디자인(탭바, 가이드 카드 동선, 다크 모드), 지도 타일·장소 검색(앱 키), 로그인 폼 Turnstile iframe·로그인 성공, 사진 표시, 포크 기본값 나만 보기, 타인 프로필·댓글 작성자 표시
 
 ### 2. 스토어 배포 후 실행할 서버 작업 (순서 중요)
 
