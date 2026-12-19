@@ -285,7 +285,9 @@
   }
   // 사진이 없는 가이드 커버: 스팟 좌표를 카드 크기에 맞춰 그 가이드의 루트를 그린다
   function routeCover(g) {
-    const pts = orderedItems(g).map(itemSpot).filter(s => s && isFinite(s.lat) && isFinite(s.lng)).slice(0, 12);
+    const its = orderedItems(g).filter(it => { const s = itemSpot(it); return s && isFinite(s.lat) && isFinite(s.lng); }).slice(0, 12);
+    const pts = its.map(itemSpot);
+    const added = addedVsParent(g);
     const W = 320, H = 200, P = 30;
     let seed = 0;
     for (const ch of String(g.id)) seed = (seed * 31 + ch.charCodeAt(0)) >>> 0;
@@ -308,8 +310,26 @@
       xy = pts.map((_, i) => [(W - dx * s) / 2 + (xs[i] - x0) * s, top + (H - top - bottom - dy * s) / 2 + (ys[i] - y0) * s]);
     }
     const line = xy.map((p, i) => `${i ? 'L' : 'M'}${p[0].toFixed(1)} ${p[1].toFixed(1)}`).join('');
-    const dots = xy.map((p, i) => `<circle class="rc-dot${i === xy.length - 1 && i > 0 ? ' last' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10"/><text x="${p[0].toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" text-anchor="middle">${i + 1}</text>`).join('');
-    return `<span class="route-cover" role="img" aria-label="${esc(g.title)} 루트 지도"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="rc-water" d="${water}" stroke-width="22"/><path class="rc-road" d="${roads}" stroke-width="6"/>${xy.length > 1 ? `<path class="rc-halo" d="${line}"/><path class="rc-line" d="${line}"/>` : ''}${dots}</svg></span>`;
+    // 포크한 가이드: 원본에 없던 스팟으로 가는 구간은 따로 칠해 원래 동선에서 갈라져 나온 것을 보여준다
+    const forkLine = xy.map((p, i) => i && added.has(its[i].id) ? `M${xy[i - 1][0].toFixed(1)} ${xy[i - 1][1].toFixed(1)}L${p[0].toFixed(1)} ${p[1].toFixed(1)}` : '').join('');
+    const dots = xy.map((p, i) => `<circle class="rc-dot${added.has(its[i].id) ? ' fork' : ''}${i === xy.length - 1 && i > 0 ? ' last' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="10"/><text x="${p[0].toFixed(1)}" y="${(p[1] + 4).toFixed(1)}" text-anchor="middle">${i + 1}</text>`).join('');
+    return `<span class="route-cover" role="img" aria-label="${esc(g.title)} 루트 지도"><svg viewBox="0 0 ${W} ${H}" preserveAspectRatio="xMidYMid slice" aria-hidden="true"><path class="rc-water" d="${water}" stroke-width="22"/><path class="rc-road" d="${roads}" stroke-width="6"/>${xy.length > 1 ? `<path class="rc-halo" d="${line}"/><path class="rc-line" d="${line}"/>${forkLine ? `<path class="rc-fork" d="${forkLine}"/>` : ''}` : ''}${dots}</svg></span>`;
+  }
+  // 사진 커버 아래에 그 가이드의 동선을 한 줄로 그린다 (루트라인 디자인)
+  function routeStrip(g) {
+    const its = orderedItems(g).filter(it => { const s = itemSpot(it); return s && isFinite(s.lat) && isFinite(s.lng); }).slice(0, 12);
+    if (its.length < 2) return '';
+    const added = addedVsParent(g);
+    const W = 300, H = 26, P = 6;
+    const ys = its.map(it => -itemSpot(it).lat);
+    const y0 = Math.min(...ys), dy = Math.max(...ys) - y0 || 1;
+    // 가로는 순서대로 고르게, 세로는 실제 위치를 눌러 담아 동선의 오르내림만 남긴다
+    const xy = its.map((_, i) => [P + (i * (W - 2 * P)) / (its.length - 1), P + ((ys[i] - y0) / dy) * (H - 2 * P)]);
+    const seg = (a, b) => `M${a[0].toFixed(1)} ${a[1].toFixed(1)}L${b[0].toFixed(1)} ${b[1].toFixed(1)}`;
+    const base = xy.map((p, i) => (i && !added.has(its[i].id) ? seg(xy[i - 1], p) : '')).join('');
+    const fork = xy.map((p, i) => (i && added.has(its[i].id) ? seg(xy[i - 1], p) : '')).join('');
+    const dots = xy.map((p, i) => `<circle class="rs-dot${added.has(its[i].id) ? ' fork' : ''}${i === xy.length - 1 ? ' last' : ''}" cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i === 0 || i === xy.length - 1 ? 3.6 : 2.4}"/>`).join('');
+    return `<svg class="route-strip" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true"><path class="rs-line" d="${base}"/>${fork ? `<path class="rs-fork" d="${fork}"/>` : ''}${dots}</svg>`;
   }
   function stars(n) {
     if (!n) return '';
@@ -537,7 +557,7 @@
       iconSize: [28, 28], iconAnchor: [14, 14]
     });
   }
-  const dayColor = d => ['#0e6b73', '#c9821f', '#4f63b8', '#6b3fa0', '#be185d', '#2f855a'][(d - 1) % 6];
+  const dayColor = d => ['#0b3b52', '#1fa39a', '#e0703a', '#4f63b8', '#be185d', '#2f855a'][(d - 1) % 6];
   function drawRoute(m, g, onClick) {
     const pts = [];
     let n = 0;
@@ -591,6 +611,7 @@
         <span class="cover-badge">${esc(g.city)} · ${days(g).length}일 · 스팟 ${g.items.length}</span>
         ${isMine(g) && g.visibility !== 'public' ? `<span class="vis-badge">${VIS[g.visibility]}</span>` : ''}</a>
       <div class="card-body">
+        ${c.post && c.post.photo ? routeStrip(g) : ''}
         <a href="#/guide/${esc(g.id)}" class="title-link"><h3>${esc(g.title)}</h3></a>
         ${parent ? `<p class="fork-line">${forkIcon}${esc(userOf(parent.ownerId).name)}님의 「${esc(parent.title)}」에서 포크</p>` : ''}
         ${isMine(g) && g.hidden ? '<p class="warn small">신고 누적으로 숨김 처리됐어요. 문의로 검토를 요청할 수 있어요.</p>' : ''}

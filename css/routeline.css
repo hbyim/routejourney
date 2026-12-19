@@ -1,0 +1,118 @@
+/*
+ * 루트라인 테마. theme.css 위에 덮어쓴다.
+ * 앱 아이콘(assets/icon.svg)의 네이비, 틸, 모래색 점선 경로, 주황 핀을 앱 화면 전체에 쓴다.
+ * - 네이비(--ink): 글씨, 탭바, 원래 동선
+ * - 틸(--accent): 정보, 링크, 선택 상태
+ * - 주황(--point): 화면마다 하나뿐인 주 버튼(포스팅, 따라가기)과 포크해서 더한 동선
+ * - 모래(--bg): 바탕
+ * 되돌리려면 index.html 에서 이 파일 링크만 빼면 된다.
+ */
+:root {
+  --bg: #f6efe2;
+  --surface: #fffdf8;
+  --surface-2: #efe6d5;
+  --text: #0b3b52;
+  --muted: #5e7a86;
+  --line: #e6dccb;
+  --field-line: #dccfb8;
+  --accent: #1a8a83;
+  --accent-ink: #ffffff;
+  --accent-soft: #d7efe9;
+  --ink: #0b3b52;
+  --ink-on: #f6e7c8;
+  --point: #ff8a4c;
+  --point-soft: #ffe7d9;
+  --point-ink: #ffffff;
+  --point-text: #b4501f;
+  --sand: #f6e7c8;
+  --star: #f2a33a;
+  --shadow: 0 1px 2px rgba(11, 59, 82, .05), 0 6px 18px rgba(11, 59, 82, .07);
+  --float: 0 2px 6px rgba(11, 59, 82, .10), 0 12px 30px rgba(11, 59, 82, .14);
+  --glass: rgba(255, 253, 248, .88);
+  --map-land: #ece5d6;
+  --map-water: #c6dfe0;
+  --map-road: #fffdf8;
+}
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #0a1f2a;
+    --surface: #12303d;
+    --surface-2: #1a3b49;
+    --text: #f6e7c8;
+    --muted: #a9bfc4;
+    --line: #23495a;
+    --field-line: #2c5466;
+    --accent: #5fd0c3;
+    --accent-ink: #062a2e;
+    --accent-soft: #15434a;
+    --ink: #f6e7c8;
+    --ink-on: #0a1f2a;
+    --point: #ff9a62;
+    --point-soft: #4a2a1c;
+    --point-ink: #2a1206;
+    --point-text: #ffb48a;
+    --sand: #f6e7c8;
+    --glass: rgba(18, 48, 61, .9);
+    --map-land: #14303b;
+    --map-water: #1b4250;
+    --map-road: #21495a;
+  }
+}
+
+/* 주 버튼은 주황 하나 */
+.btn.big:not(.ghost):not(.danger) { background: var(--point); border-color: var(--point); color: #fff; }
+.cta-bar .btn:not(.ghost) { box-shadow: 0 10px 24px color-mix(in srgb, var(--point) 35%, transparent); }
+.fork-line, .badge-new, .badge { color: var(--point-text); }
+.badge-new, .badge { background: var(--point-soft); }
+
+/* 떠 있는 둥근 탭바 + 주황 포스팅 버튼 (휴대폰) */
+@media (max-width: 767px) {
+  .tabbar {
+    inset: auto 12px calc(10px + env(safe-area-inset-bottom)) 12px;
+    height: 60px; padding-bottom: 0;
+    border: 0; border-radius: 999px;
+    background: #0b3b52; color: #8fb3bd;
+    -webkit-backdrop-filter: none; backdrop-filter: none;
+    box-shadow: 0 10px 30px rgba(11, 59, 82, .28);
+  }
+  .tabbar a { color: #8fb3bd; }
+  .tabbar a.on { color: #f6e7c8; }
+  .tabbar a.cta svg { width: 46px; height: 46px; padding: 11px; border-radius: 50%; background: var(--point); color: #fff; box-shadow: 0 4px 12px rgba(255, 138, 76, .45); }
+  .main { padding-bottom: calc(60px + 34px + env(safe-area-inset-bottom)); }
+  .cta-bar { bottom: calc(60px + 20px + env(safe-area-inset-bottom)); }
+}
+@media (max-width: 767px) and (prefers-color-scheme: dark) {
+  .tabbar { background: #06161e; box-shadow: 0 10px 30px rgba(0, 0, 0, .5); }
+}
+@media (min-width: 768px) {
+  .navlinks a.on { background: var(--accent-soft); color: var(--ink); }
+  .navlinks a.cta { background: var(--point); color: #fff; }
+}
+
+/* 지도처럼 그린 가이드 커버: 원래 동선은 네이비 점선, 포크해서 더한 구간은 주황 실선 */
+.route-cover .rc-line { stroke: var(--ink); stroke-width: 3.2; stroke-dasharray: 1 8; }
+.route-cover .rc-halo { stroke: var(--map-road); stroke-width: 9; }
+.route-cover .rc-fork { stroke: var(--point); fill: none; stroke-width: 4; stroke-linecap: round; stroke-linejoin: round; }
+.route-cover .rc-dot { fill: var(--ink); }
+.route-cover .rc-dot.fork { fill: var(--point); }
+.route-cover .rc-dot.last { fill: var(--point); }
+.route-cover text { fill: var(--ink-on); }
+.route-cover .last + text, .route-cover .fork + text { fill: #fff; }
+
+/* 사진 커버 카드 밑의 한 줄 동선 */
+.route-strip { display: block; width: 100%; height: 26px; margin: -2px 0 8px; stroke: none; overflow: visible; }
+.route-strip .rs-line { stroke: var(--accent); fill: none; stroke-width: 2; stroke-dasharray: 1 5; stroke-linecap: round; }
+.route-strip .rs-fork { stroke: var(--point); fill: none; stroke-width: 2.4; stroke-linecap: round; }
+.route-strip .rs-dot { fill: var(--accent); }
+.route-strip .rs-dot:first-of-type { fill: var(--ink); }
+.route-strip .rs-dot.fork, .route-strip .rs-dot.last { fill: var(--point); }
+
+/* 커버 배지, 오늘의 루트, 여행 중 배너 */
+.cover-badge { background: var(--ink); color: var(--ink-on); }
+.today .trip-chip .dot-live, .dot-live { background: var(--point); }
+.trip-banner { background: linear-gradient(135deg, #0b3b52, #1fa39a); color: #f6e7c8; }
+.trip-banner .dot-live { background: var(--point); }
+.chip-btn.on, .day-tabs a.on { background: var(--ink); border-color: var(--ink); color: var(--ink-on); }
+.steps li.now i { background: var(--point); }
+.btn.light { color: #0b3b52; }
+.toast { background: var(--ink); color: var(--ink-on); }
